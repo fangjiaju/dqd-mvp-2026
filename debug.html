@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1D2328" />
+  <title>2026赛季足坛MVP评选 · 懂球帝</title>
+  <link rel="icon" type="image/png" href="./assets/brand/dqd-icon.png" />
+  <link rel="stylesheet" href="./styles.css?v=5.3" />
+</head>
+<body data-layout="top-nav">
+  <div class="dqd-app-shell layout-top-nav" id="appShell">
+
+    <!-- 顶部赛事沉浸暗色区 (#1D2328 遵循规范 §1.4 matchDetailFaceForcedDark) -->
+    <header class="dp-dark-header">
+      <div class="dp-preview-strip">
+        <a href="./bottom-nav.html" class="dp-switch-link" id="linkSwitchLayout">⇄ 切换方案②(底部TabBar)</a>
+        <div class="dp-preview-right">
+          <button type="button" class="dp-mini-pill" id="btnToggleTheme" title="日夜双模切换">🌙 夜间</button>
+          <button type="button" class="dp-mini-pill" id="btnToggleDevPanel" aria-label="状态调试">⚙️ 状态</button>
+        </div>
+      </div>
+
+      <!-- 调试浮层 (默认隐藏) -->
+      <div class="dp-dev-popover hidden" id="devDrawer">
+        <div class="dp-dev-head">
+          <span>运营阶段与环境调试</span>
+          <button type="button" id="btnCloseDevPanel">✕</button>
+        </div>
+        <div class="dp-dev-row">
+          <span class="dp-dev-lbl">评选阶段</span>
+          <div class="dp-dev-seg">
+            <button type="button" class="dp-seg-opt active" data-stage="voting" id="btnStageVoting">投票进行中</button>
+            <button type="button" class="dp-seg-opt" data-stage="finale" id="btnStageFinale">投票已截止</button>
+          </div>
+        </div>
+        <div class="dp-dev-row">
+          <span class="dp-dev-lbl">运行环境</span>
+          <div class="dp-dev-seg env-seg">
+            <button type="button" class="dp-seg-opt active" data-env="app_logged">已登录</button>
+            <button type="button" class="dp-seg-opt" data-env="app_guest">未登录</button>
+            <button type="button" class="dp-seg-opt" data-env="wechat">微信外链</button>
+          </div>
+        </div>
+        <button type="button" class="dp-dev-reset" id="btnResetVotes">重置账号已投选票</button>
+      </div>
+
+      <div class="dp-hero-stage">
+        <div class="dp-hero-mural" aria-hidden="true">
+          <img src="./assets/brand/hero-10-silhouettes.png?v=5.3" alt="" class="dp-hero-mural-img" />
+        </div>
+
+        <!-- 联合品牌顶栏 -->
+        <div class="dp-navbar">
+          <div class="dp-brand-lockup">
+            <img src="./assets/brand/dqd-logo-white.png" alt="懂球帝" class="dp-official-logo" width="94" height="24" />
+            <span class="dp-cobrand-sep" aria-hidden="true"></span>
+            <span class="dp-event-sub"><span class="din-num">2026</span>年度评选</span>
+          </div>
+
+          <div class="dp-nav-actions">
+            <button type="button" class="dp-header-pill" id="btnOpenRules">规则</button>
+            <button type="button" class="dp-header-pill green-outline" id="btnTopShare">
+              <span id="topShareText">分享</span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" class="dp-bgm-toggle" id="btnToggleBgm" aria-label="背景音乐开关" title="背景音乐开关">
+          <svg class="dp-bgm-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 18V5l12-2v13"/>
+            <circle cx="6" cy="18" r="3"/>
+            <circle cx="18" cy="16" r="3"/>
+            <line class="dp-bgm-mute-slash" x1="3" y1="3" x2="21" y2="21"/>
+          </svg>
+        </button>
+
+        <!-- 赛事主标题 + DIN 实时计数条 -->
+        <div class="dp-hero-body">
+          <h1 class="dp-hero-title"><span class="dp-hero-year">2026</span>足坛年度MVP</h1>
+          <div class="dp-hero-meta">
+            <span><i class="dp-live-dot"></i><b class="din-num" id="statParticipants">542,819</b> 人已参与</span>
+            <span class="dp-meta-divider hidden" id="heroFinaleDivider">|</span>
+            <span class="din-num dp-gold-text hidden" id="countdownTimer"></span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 方案①核心：一级顶部双栏独立触感按钮导航（【投票主场】与【年度数据】分隔排布） -->
+    <nav class="dp-top-tabs" id="pageNavTabs" role="tablist" aria-label="页面导航">
+      <button type="button" class="dp-top-tab active" data-page="vote">
+        <svg class="dp-top-tab-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 12l2 2 4-4"/></svg>
+        <span class="dp-tab-txt">投票主场</span>
+        <em class="dp-badge-red din-num hidden" id="navVoteBadge">0</em>
+      </button>
+      <button type="button" class="dp-top-tab" data-page="rank">
+        <svg class="dp-top-tab-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+        <span class="dp-tab-txt">实时榜单</span>
+      </button>
+    </nav>
+
+    <!-- ==================== 模块 1：投票主场 ==================== -->
+    <main class="dp-page" id="pageVote">
+      <div class="dp-filter-bar">
+        <div class="dp-chip-row" id="positionFilters">
+          <button type="button" class="dp-chip active" data-pos="ALL">全部 <span class="din-num">10</span></button>
+          <button type="button" class="dp-chip" data-pos="FW">锋线 <span class="din-num">6</span></button>
+          <button type="button" class="dp-chip" data-pos="MID_DEF">中后场 <span class="din-num">4</span></button>
+        </div>
+      </div>
+
+      <div class="dp-candidate-grid" id="candidateGrid"></div>
+    </main>
+
+    <!-- ==================== 模块 2：实时榜单（顶部内嵌跳转文章评论区实时飘屏） ==================== -->
+    <main class="dp-page hidden" id="pageRank">
+      <!-- 顶部：直接抓取本篇懂球帝跳转文章评论区的实时飘屏 -->
+      <section class="dp-danmaku-box" aria-label="文章评论区实时飘屏">
+        <div class="dp-dm-header">
+          <div class="dp-dm-title-group">
+            <span class="dp-dm-title"><i class="dp-live-dot"></i>文章评论实时飘屏</span>
+            <span class="dp-dm-sync-tag" id="danmakuSyncBadge">同步主贴评论区</span>
+          </div>
+          <div class="dp-dm-tools">
+            <button type="button" class="dp-dm-btn" id="btnToggleDanmaku">暂停</button>
+            <button type="button" class="dp-dm-btn green" id="btnGoArticleComment">去评论上墙 ›</button>
+          </div>
+        </div>
+
+        <div class="dp-dm-viewport" id="danmakuViewport"></div>
+      </section>
+
+      <!-- 四大独立排行榜切换按钮（每个按钮独立分隔排布） -->
+      <div class="dp-segment-wrap">
+        <div class="dp-segmented" id="leaderboardTabs" role="tablist">
+          <button type="button" class="dp-seg-item active" data-tab="overall">综合排行榜</button>
+          <button type="button" class="dp-seg-item" data-tab="fan">球迷票数榜</button>
+          <button type="button" class="dp-seg-item" data-tab="official">官方评分榜</button>
+          <button type="button" class="dp-seg-item" data-tab="dqd">D站球迷评分榜</button>
+        </div>
+      </div>
+
+      <!-- 三甲卡片台 -->
+      <div class="dp-podium-grid" id="podiumContainer"></div>
+      <div class="dp-podium-expand-host" id="podiumExpandHost"></div>
+
+      <!-- 积分榜卡片容器 -->
+      <div class="dp-standings-card">
+        <div class="dp-standings-legend" id="stackedLegend">
+          <span><i class="dp-lg-dot fan"></i>球迷票 <b class="din-num">50%</b></span>
+          <span><i class="dp-lg-dot off"></i>官方均分 <b class="din-num">25%</b></span>
+          <span><i class="dp-lg-dot dqd"></i>D站球迷均分 <b class="din-num">25%</b></span>
+        </div>
+        <div class="dp-standings-list" id="rankListContainer"></div>
+      </div>
+    </main>
+
+    <!-- 底部选票提交栏（仅在【投票主场】显示） -->
+    <div class="dp-ballot-bar" id="votingDock">
+      <div class="dp-ballot-inner">
+        <div class="dp-slot-group" id="dockSlots"></div>
+        <button type="button" class="dp-primary-capsule" id="btnSubmitBallot" disabled>
+          <span id="submitMainText">请选择球员</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗遮罩 -->
+  <div class="dp-modal-mask hidden" id="modalBackdrop">
+    <div class="dp-modal-sheet" id="modalSheet" role="dialog" aria-modal="true">
+      <button type="button" class="dp-modal-close" id="btnCloseModal" aria-label="关闭">✕</button>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="dp-toast-wrap" id="toastContainer" aria-live="polite"></div>
+
+  <script src="./deploy-config.js?v=5.3"></script>
+  <script src="./qrcode-mini.js?v=5.3"></script>
+  <script src="./data.js?v=5.3"></script>
+  <script src="./formula.js?v=5.3"></script>
+  <script src="./app.js?v=5.3"></script>
+</body>
+</html>

@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2026足坛MVP评选 · 免发版运营管理后台</title>
+  <link rel="icon" type="image/png" href="./assets/brand/dqd-icon.png" />
+  <style>
+    :root {
+      --green: #30B544;
+      --green-dark: #259636;
+      --bg: #F2F4F7;
+      --card: #FFFFFF;
+      --text: #1D2328;
+      --sub: #667085;
+      --line: #E4E7EC;
+      --danger: #E53935;
+      --amber: #D97706;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 48px;
+    }
+    .topbar {
+      background: #1D2328;
+      color: #FFF;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .topbar-left img { height: 24px; width: auto; }
+    .topbar-title { font-size: 15px; font-weight: 600; }
+    .mode-badge {
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 100px;
+      background: rgba(48, 181, 68, 0.2);
+      border: 1px solid rgba(48, 181, 68, 0.55);
+      color: #5CE070;
+    }
+    .mode-badge.demo {
+      background: rgba(255, 183, 77, 0.18);
+      border-color: rgba(255, 183, 77, 0.5);
+      color: #FFD58D;
+    }
+    .topbar-right { display: flex; align-items: center; gap: 10px; }
+    .link-btn {
+      color: #FFF;
+      text-decoration: none;
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 100px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .container { max-width: 980px; margin: 20px auto; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      padding: 18px 20px;
+      box-shadow: 0 2px 8px rgba(16, 24, 40, 0.04);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--line);
+    }
+    .card-title { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .card-title i { width: 4px; height: 16px; border-radius: 2px; background: var(--green); display: inline-block; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi-box { background: #F8FAFC; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+    .kpi-lbl { font-size: 12px; color: var(--sub); }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-val.green { color: var(--green); }
+    .kpi-val.red { color: var(--danger); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    button, .btn {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: var(--green); color: #FFF; }
+    .btn-primary:hover { background: var(--green-dark); }
+    .btn-outline { background: #FFF; border-color: var(--line); color: var(--text); }
+    .btn-danger { background: #FEF2F2; border-color: #FECACA; color: var(--danger); }
+    .btn-amber { background: #FFFBEB; border-color: #FDE68A; color: var(--amber); }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field.full { grid-column: 1 / -1; }
+    label { font-size: 13px; font-weight: 600; color: var(--text); }
+    .hint { font-size: 12px; color: var(--sub); font-weight: 400; }
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 11px;
+      border: 1px solid #D0D5DD;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: inherit;
+      color: var(--text);
+      background: #FFF;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px rgba(48, 181, 68, 0.14); }
+    textarea { min-height: 82px; resize: vertical; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; font-variant-numeric: tabular-nums; }
+    th { background: #F8FAFC; font-weight: 600; color: var(--sub); }
+    tr:last-child td { border-bottom: none; }
+    .stat-edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 10px; padding: 12px; background: #F8FAFC; border-radius: 8px; border: 1px solid var(--line); }
+    .sub-sec-title { font-size: 13px; font-weight: 600; color: var(--green-dark); margin: 8px 0 6px; }
+    .login-box { max-width: 420px; margin: 64px auto; }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: rgba(29, 35, 40, 0.92);
+      color: #FFF;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+      z-index: 100;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <img src="./assets/brand/dqd-logo-white.png" alt="懂球帝" />
+      <span class="topbar-title">2026足坛年度MVP · 运营免发版管理台</span>
+      <span class="mode-badge" id="backendModeBadge">检测连接中…</span>
+    </div>
+    <div class="topbar-right">
+      <a href="./mvp.html" target="_blank" class="link-btn">打开正式版 H5 ›</a>
+    </div>
+  </header>
+
+  <!-- 登录验证卡片 -->
+  <div class="container" id="loginView">
+    <div class="card login-box">
+      <div class="card-head">
+        <h2 class="card-title"><i></i>输入运营管理口令</h2>
+      </div>
+      <div class="field" style="margin-bottom:14px;">
+        <label for="adminTokenInput">管理口令 (DQD_ADMIN_TOKEN)</label>
+        <input type="password" id="adminTokenInput" placeholder="默认口令：dqd2026mvp" value="dqd2026mvp" />
+        <span class="hint">线上生产环境可通过环境变量 DQD_ADMIN_TOKEN 自定义强口令；纯静态预览环境（如 GitHub Pages）自动进入浏览器本地热更新演示模式。</span>
+      </div>
+      <button type="button" class="btn-primary" id="btnAdminLogin" style="width:100%;">进入运营管理后台</button>
+    </div>
+  </div>
+
+  <!-- 主管理界面 -->
+  <main class="container hidden" id="adminMainView">
+    <!-- 1. 实时票池与开投/截票开关 -->
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title"><i></i>实时票池监控与活动开关</h2>
+        <div class="btn-row">
+          <button type="button" class="btn-outline" id="btnRefreshOverview">刷新实时数据</button>
+          <button type="button" class="btn-primary" id="btnExportCsv">导出 10 人得票明细 CSV</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">当前投票状态</div>
+          <div class="kpi-val green" id="kpiStatus">投票进行中</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">H5 累计总票数 (占50%权重)</div>
+          <div class="kpi-val" id="kpiTotalVotes">0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">页面展示参与人数</div>
+          <div class="kpi-val" id="kpiParticipants">0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">真实提交账号数 / 选票行</div>
+          <div class="kpi-val" id="kpiRealAccounts">0 / 0</div>
+        </div>
+      </div>
+
+      <div class="btn-row" style="margin-bottom:16px;">
+        <button type="button" class="btn-primary" id="btnToggleVotingState">切换投票开启/截止状态</button>
+        <button type="button" class="btn-danger" id="btnZeroVotes">一键清零测试票（从 0 票正式开投）</button>
+        <button type="button" class="btn-amber" id="btnRestoreDemoVotes">恢复演示票池（供预览测试）</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>综合排名</th>
+              <th>候选球员</th>
+              <th>实时总票数</th>
+              <th>球迷票单维占比 (50%权重)</th>
+              <th>官方均分 (25%权重)</th>
+              <th>D站球迷均分 (25%权重)</th>
+              <th>实时综合总得票率</th>
+            </tr>
+          </thead>
+          <tbody id="adminStandingsTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. 主贴评论飘屏 & 海报二维码 & 规则文案免发版配置 -->
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title"><i></i>全局配置热更新（保存即生效，免找研发重发版）</h2>
+        <button type="button" class="btn-primary" id="btnSaveGlobalCfg">保存全局配置</button>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="cfgArticleId">绑定懂球帝跳转文章 ID (article_id)</label>
+          <input type="text" id="cfgArticleId" placeholder="例如：6632925（留空则读取 URL ?article_id=）" />
+          <span class="hint">发完主贴拿到文章 ID 填在这里，【实时榜单】顶部飘屏和“去评论上墙”即自动关联该文章。</span>
+        </div>
+
+        <div class="field">
+          <label for="cfgPosterQrUrl">分享海报右下角真实二维码目标链接</label>
+          <input type="url" id="cfgPosterQrUrl" placeholder="留空默认自动编码当前正式 H5 投票链接" />
+          <span class="hint">海报右下角已内置标准二维码引擎，填入正式活动链接或唤端落地页 URL 即可微信扫码直达。</span>
+        </div>
+
+        <div class="field">
+          <label for="cfgRuleSubtitle">规则弹窗副标题</label>
+          <input type="text" id="cfgRuleSubtitle" placeholder="默认：统计周期 2026.01.01 - 2026.12.15" />
+        </div>
+
+        <div class="field">
+          <label for="cfgRuleVoteNote">规则弹窗“二、投票说明”正文</label>
+          <input type="text" id="cfgRuleVoteNote" placeholder="默认：每个懂球帝账号限投一次，每次最多投给三名球员。" />
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 10位候选人年度数据与全年荣誉在线热编辑 -->
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title"><i></i>球员【全年数据及荣誉】在线热修改</h2>
+        <div class="btn-row">
+          <button type="button" class="btn-outline" id="btnResetPlayerOverride">恢复该球员默认数据</button>
+          <button type="button" class="btn-primary" id="btnSavePlayerOverride">保存该球员修改</button>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="selCandidate">选择要编辑的候选球星</label>
+          <select id="selCandidate"></select>
+        </div>
+
+        <div class="field">
+          <label for="edTeamLabel">弹窗副标题（效力俱乐部 / 国家队）</label>
+          <input type="text" id="edTeamLabel" />
+        </div>
+
+        <div class="field full">
+          <div class="sub-sec-title">俱乐部 2026 年度独立数据</div>
+          <div class="stat-edit-grid" id="edClubStatsGrid"></div>
+        </div>
+
+        <div class="field full">
+          <div class="sub-sec-title">国家队 2026 年度独立数据</div>
+          <div class="stat-edit-grid" id="edNtStatsGrid"></div>
+        </div>
+
+        <div class="field">
+          <label for="edTeamHonorTitle">集体荣誉栏标题</label>
+          <input type="text" id="edTeamHonorTitle" placeholder="例如：集体荣誉（3冠）" />
+        </div>
+
+        <div class="field full">
+          <label for="edTeamHonors">集体荣誉列表（每行 1 项，含对应奖杯名的项会自动配右侧奖杯高清图）</label>
+          <textarea id="edTeamHonors"></textarea>
+        </div>
+
+        <div class="field full">
+          <label for="edPersonalHonors">个人荣誉列表（每行 1 项）</label>
+          <textarea id="edPersonalHonors"></textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast hidden" id="adminToast"></div>
+
+  <script src="./deploy-config.js?v=5.3"></script>
+  <script src="./data.js?v=5.3"></script>
+  <script src="./formula.js?v=5.3"></script>
+  <script>
+    (function () {
+      const LOCAL_ADMIN_CFG_KEY = 'dqd_mvp_2026_admin_local_cfg_v1';
+      const DEPLOY_CFG = window.MVP_DEPLOY_CONFIG || {};
+      const API_BASE = String(DEPLOY_CFG.apiBase || '').replace(/\/+$/, '');
+      const DATA = window.MVP_DATA;
+      const FORMULA = window.MVP_FORMULA;
+
+      const BASE_CANDIDATES = JSON.parse(JSON.stringify(DATA.candidates));
+      let adminToken = sessionStorage.getItem('dqd_mvp_admin_token') || 'dqd2026mvp';
+      let isStaticDemoMode = false;
+      let currentOverview = null;
+
+      const DIMS_BY_POS = {
+        FW: [
+          { key: 'apps', label: '出场数' },
+          { key: 'starts', label: '首发数' },
+          { key: 'goals', label: '进球' },
+          { key: 'assists', label: '助攻' },
+          { key: 'keyPasses', label: '关键传球' },
+          { key: 'xg', label: '预期进球' },
+          { key: 'dribblesWon', label: '成功过人' }
+        ],
+        MF: [
+          { key: 'apps', label: '出场数' },
+          { key: 'starts', label: '首发数' },
+          { key: 'goals', label: '进球' },
+          { key: 'assists', label: '助攻' },
+          { key: 'keyPasses', label: '关键传球' },
+          { key: 'passAccuracy', label: '传球成功率(%)' },
+          { key: 'tacklesPerGame', label: '场均抢断' }
+        ],
+        DF: [
+          { key: 'apps', label: '出场数' },
+          { key: 'starts', label: '首发数' },
+          { key: 'goals', label: '进球' },
+          { key: 'assists', label: '助攻' },
+          { key: 'passAccuracy', label: '传球成功率(%)' },
+          { key: 'tacklesPerGame', label: '场均抢断' },
+          { key: 'interceptionsPerGame', label: '场均拦截' },
+          { key: 'clearancesPerGame', label: '场均解围' },
+          { key: 'aerialsPerGame', label: '场均争顶' }
+        ]
+      };
+
+      function showToast(msg) {
+        const el = document.getElementById('adminToast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => el.classList.add('hidden'), 2400);
+      }
+
+      function loadLocalFallbackOverview() {
+        let saved = {};
+        try {
+          saved = JSON.parse(localStorage.getItem(LOCAL_ADMIN_CFG_KEY) || '{}') || {};
+        } catch (_) {}
+        const votesById = saved.votesById || {};
+        BASE_CANDIDATES.forEach((c) => {
+          if (votesById[c.id] == null) votesById[c.id] = c.initialVotes;
+        });
+        const totalVotes = Object.values(votesById).reduce((a, b) => a + Number(b || 0), 0);
+        return {
+          votingClosed: Boolean(saved.votingClosed),
+          participantCount: saved.participantCount != null ? saved.participantCount : DATA.meta.baseParticipantCount,
+          totalVotes,
+          realSubmittedBallots: 0,
+          realUniqueAccounts: 0,
+          votesById,
+          dynamicConfig: saved.dynamicConfig || {}
+        };
+      }
+
+      function saveLocalFallbackOverview(ov) {
+        try {
+          localStorage.setItem(LOCAL_ADMIN_CFG_KEY, JSON.stringify(ov));
+        } catch (_) {}
+      }
+
+      async function fetchOverview() {
+        try {
+          const resp = await fetch(`${API_BASE}/api/admin/overview`, {
+            method: 'GET',
+            headers: { Accept: 'application/json', 'X-Admin-Token': adminToken }
+          });
+          if (resp.status === 401) {
+            showToast('管理口令错误，请重新输入');
+            return false;
+          }
+          if (resp.ok) {
+            const json = await resp.json();
+            if (json && json.code === 0 && json.data) {
+              isStaticDemoMode = false;
+              currentOverview = json.data;
+              renderAdminUI();
+              return true;
+            }
+          }
+        } catch (_) {}
+
+        // 纯静态托管（如 GitHub Pages）自动回退至本地浏览器热更新预览模式
+        isStaticDemoMode = true;
+        currentOverview = loadLocalFallbackOverview();
+        renderAdminUI();
+        return true;
+      }
+
+      function getEffectiveCandidate(cid) {
+        const base = JSON.parse(JSON.stringify(BASE_CANDIDATES.find((c) => c.id === cid)));
+        const ov = ((currentOverview && currentOverview.dynamicConfig && currentOverview.dynamicConfig.candidateOverrides) || {})[cid];
+        if (!ov) return base;
+        if (ov.teamLabel) base.annualHonors.teamLabel = ov.teamLabel;
+        if (ov.teamTitle) base.annualHonors.teamTitle = ov.teamTitle;
+        if (Array.isArray(ov.team)) base.annualHonors.team = ov.team;
+        if (Array.isArray(ov.personal)) base.annualHonors.personal = ov.personal;
+        if (ov.clubStats && typeof ov.clubStats === 'object') {
+          base.annualSplit.club = { ...base.annualSplit.club, ...ov.clubStats };
+        }
+        if (ov.ntStats && typeof ov.ntStats === 'object') {
+          base.annualSplit.nt = { ...base.annualSplit.nt, ...ov.ntStats };
+        }
+        return base;
+      }
+
+      function renderAdminUI() {
+        const badge = document.getElementById('backendModeBadge');
+        if (isStaticDemoMode) {
+          badge.textContent = '静态预览演示模式（同浏览器实时同步）';
+          badge.classList.add('demo');
+        } else {
+          badge.textContent = '已连接真实服务端票池';
+          badge.classList.remove('demo');
+        }
+
+        const closed = Boolean(currentOverview.votingClosed);
+        const statusEl = document.getElementById('kpiStatus');
+        statusEl.textContent = closed ? '已截止锁票' : '投票进行中';
+        statusEl.className = 'kpi-val ' + (closed ? 'red' : 'green');
+
+        const toggleBtn = document.getElementById('btnToggleVotingState');
+        toggleBtn.textContent = closed ? '重新开启投票' : '立即截止锁票（定榜）';
+        toggleBtn.className = closed ? 'btn-primary' : 'btn-amber';
+
+        document.getElementById('kpiTotalVotes').textContent = Number(currentOverview.totalVotes || 0).toLocaleString('zh-CN');
+        document.getElementById('kpiParticipants').textContent = Number(currentOverview.participantCount || 0).toLocaleString('zh-CN');
+        document.getElementById('kpiRealAccounts').textContent =
+          `${currentOverview.realUniqueAccounts || 0} / ${currentOverview.realSubmittedBallots || 0}`;
+
+        const standings = FORMULA.evaluateStandings({
+          candidates: BASE_CANDIDATES,
+          votesById: currentOverview.votesById || {},
+          competitionWeights: DATA.meta.competitionWeights
+        });
+
+        const tbody = document.getElementById('adminStandingsTbody');
+        tbody.innerHTML = standings.candidates
+          .map(
+            (c) => `
+              <tr>
+                <td><strong>NO.${c.rank}</strong></td>
+                <td><strong>${c.name}</strong> <span style="color:#667085;font-size:12px;">(${c.club})</span></td>
+                <td><strong>${c.metrics.votes.toLocaleString('zh-CN')}</strong> 票</td>
+                <td>${c.sharesPct.fan.toFixed(2)}%</td>
+                <td>${c.metrics.officialWeighted.toFixed(2)} (${c.sharesPct.official.toFixed(1)}%)</td>
+                <td>${c.metrics.dqdTrimmed.toFixed(2)} (${c.sharesPct.dqd.toFixed(1)}%)</td>
+                <td style="color:#30B544;font-weight:700;">${c.activeDisplayScore.toFixed(2)}%</td>
+              </tr>
+            `
+          )
+          .join('');
+
+        const dcfg = currentOverview.dynamicConfig || {};
+        document.getElementById('cfgArticleId').value = dcfg.articleId || '';
+        document.getElementById('cfgPosterQrUrl').value = dcfg.posterQrUrl || '';
+        document.getElementById('cfgRuleSubtitle').value = dcfg.ruleSubtitle || '';
+        document.getElementById('cfgRuleVoteNote').value = dcfg.ruleVoteNote || '';
+
+        populateCandidateEditor(document.getElementById('selCandidate').value || BASE_CANDIDATES[0].id);
+      }
+
+      function populateCandidateEditor(cid) {
+        const sel = document.getElementById('selCandidate');
+        if (!sel.options.length) {
+          sel.innerHTML = BASE_CANDIDATES.map((c) => `<option value="${c.id}">${c.name}（${c.club}）</option>`).join('');
+        }
+        sel.value = cid;
+        const eff = getEffectiveCandidate(cid);
+        const dims = DIMS_BY_POS[eff.position] || DIMS_BY_POS.FW;
+
+        document.getElementById('edTeamLabel').value = eff.annualHonors.teamLabel || '';
+        document.getElementById('edTeamHonorTitle').value = eff.annualHonors.teamTitle || '';
+        document.getElementById('edTeamHonors').value = (eff.annualHonors.team || []).join('\n');
+        document.getElementById('edPersonalHonors').value = (eff.annualHonors.personal || []).join('\n');
+
+        document.getElementById('edClubStatsGrid').innerHTML = dims
+          .map(
+            (d) => `
+              <div class="field">
+                <label>${d.label}</label>
+                <input type="number" step="any" data-club-stat="${d.key}" value="${eff.annualSplit.club[d.key] ?? 0}" />
+              </div>
+            `
+          )
+          .join('');
+
+        document.getElementById('edNtStatsGrid').innerHTML = dims
+          .map(
+            (d) => `
+              <div class="field">
+                <label>${d.label}</label>
+                <input type="number" step="any" data-nt-stat="${d.key}" value="${eff.annualSplit.nt[d.key] ?? 0}" />
+              </div>
+            `
+          )
+          .join('');
+      }
+
+      async function postAdminConfig(payload, successMsg) {
+        if (isStaticDemoMode) {
+          if ('votingClosed' in payload) currentOverview.votingClosed = Boolean(payload.votingClosed);
+          if (payload.dynamicConfig) {
+            const cur = currentOverview.dynamicConfig || {};
+            const inc = payload.dynamicConfig;
+            ['articleId', 'posterQrUrl', 'ruleSubtitle', 'ruleVoteNote'].forEach((k) => {
+              if (k in inc) cur[k] = inc[k];
+            });
+            if (inc.candidateOverrides) {
+              cur.candidateOverrides = cur.candidateOverrides || {};
+              Object.keys(inc.candidateOverrides).forEach((cid) => {
+                if (inc.candidateOverrides[cid] === null) delete cur.candidateOverrides[cid];
+                else cur.candidateOverrides[cid] = inc.candidateOverrides[cid];
+              });
+            }
+            currentOverview.dynamicConfig = cur;
+          }
+          saveLocalFallbackOverview(currentOverview);
+          renderAdminUI();
+          showToast(successMsg + '（静态预览模式已同步至当前浏览器）');
+          return;
+        }
+
+        const resp = await fetch(`${API_BASE}/api/admin/config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Admin-Token': adminToken },
+          body: JSON.stringify(payload)
+        });
+        const json = await resp.json().catch(() => null);
+        if (resp.ok && json && json.code === 0 && json.data) {
+          currentOverview = json.data;
+          renderAdminUI();
+          showToast(successMsg);
+        } else {
+          showToast((json && json.message) || '保存失败');
+        }
+      }
+
+      async function postResetVotes(mode) {
+        if (isStaticDemoMode) {
+          const isDemo = mode === 'demo';
+          const map = {};
+          BASE_CANDIDATES.forEach((c) => (map[c.id] = isDemo ? c.initialVotes : 0));
+          currentOverview.votesById = map;
+          currentOverview.participantCount = isDemo ? DATA.meta.baseParticipantCount : 0;
+          currentOverview.totalVotes = Object.values(map).reduce((a, b) => a + b, 0);
+          saveLocalFallbackOverview(currentOverview);
+          renderAdminUI();
+          showToast(isDemo ? '已恢复演示票池' : '已清零全部票数，从 0 票起算');
+          return;
+        }
+        const resp = await fetch(`${API_BASE}/api/admin/reset-votes`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Admin-Token': adminToken },
+          body: JSON.stringify({ mode })
+        });
+        const json = await resp.json().catch(() => null);
+        if (resp.ok && json && json.code === 0 && json.data) {
+          currentOverview = json.data;
+          renderAdminUI();
+          showToast(mode === 'demo' ? '已恢复演示票池' : '服务端票池已全部清零，正式从 0 票起算');
+        }
+      }
+
+      document.getElementById('btnAdminLogin').addEventListener('click', async () => {
+        adminToken = document.getElementById('adminTokenInput').value.trim() || 'dqd2026mvp';
+        sessionStorage.setItem('dqd_mvp_admin_token', adminToken);
+        const ok = await fetchOverview();
+        if (ok) {
+          document.getElementById('loginView').classList.add('hidden');
+          document.getElementById('adminMainView').classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('btnRefreshOverview').addEventListener('click', () => {
+        fetchOverview().then(() => showToast('实时票池已刷新'));
+      });
+
+      document.getElementById('btnToggleVotingState').addEventListener('click', () => {
+        const nextClosed = !currentOverview.votingClosed;
+        const tip = nextClosed ? '确认立即截止锁票并锁定最终榜单？' : '确认重新开启投票？';
+        if (!window.confirm(tip)) return;
+        postAdminConfig({ votingClosed: nextClosed }, nextClosed ? '已截止锁票' : '投票已开启');
+      });
+
+      document.getElementById('btnZeroVotes').addEventListener('click', () => {
+        const input = window.prompt('此操作将清空所有测试选票并从 0 票正式起算！请输入大写 RESET 确认：');
+        if (input !== 'RESET') return;
+        postResetVotes('zero');
+      });
+
+      document.getElementById('btnRestoreDemoVotes').addEventListener('click', () => {
+        if (!window.confirm('确认恢复默认演示票池数据（供上线前测试预览使用）？')) return;
+        postResetVotes('demo');
+      });
+
+      document.getElementById('btnExportCsv').addEventListener('click', () => {
+        if (isStaticDemoMode) {
+          const standings = FORMULA.evaluateStandings({
+            candidates: BASE_CANDIDATES,
+            votesById: currentOverview.votesById || {},
+            competitionWeights: DATA.meta.competitionWeights
+          });
+          const lines = ['综合排名,候选人ID,球员姓名,实时得票数,球迷票占比(%),官方均分,D站球迷均分,综合总得票率(%)'];
+          standings.candidates.forEach((c) => {
+            lines.push(
+              `${c.rank},${c.id},${c.name},${c.metrics.votes},${c.sharesPct.fan.toFixed(2)},${c.metrics.officialWeighted.toFixed(2)},${c.metrics.dqdTrimmed.toFixed(2)},${c.activeDisplayScore.toFixed(2)}`
+            );
+          });
+          const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'dqd_mvp_2026_votes.csv';
+          a.click();
+          return;
+        }
+        window.location.href = `${API_BASE}/api/admin/export-csv?token=${encodeURIComponent(adminToken)}`;
+      });
+
+      document.getElementById('btnSaveGlobalCfg').addEventListener('click', () => {
+        postAdminConfig(
+          {
+            dynamicConfig: {
+              articleId: document.getElementById('cfgArticleId').value.trim(),
+              posterQrUrl: document.getElementById('cfgPosterQrUrl').value.trim(),
+              ruleSubtitle: document.getElementById('cfgRuleSubtitle').value.trim(),
+              ruleVoteNote: document.getElementById('cfgRuleVoteNote').value.trim()
+            }
+          },
+          '全局配置已保存并全网生效'
+        );
+      });
+
+      document.getElementById('selCandidate').addEventListener('change', (e) => {
+        populateCandidateEditor(e.target.value);
+      });
+
+      document.getElementById('btnSavePlayerOverride').addEventListener('click', () => {
+        const cid = document.getElementById('selCandidate').value;
+        const clubStats = {};
+        document.querySelectorAll('[data-club-stat]').forEach((inp) => {
+          clubStats[inp.dataset.clubStat] = Number(inp.value || 0);
+        });
+        const ntStats = {};
+        document.querySelectorAll('[data-nt-stat]').forEach((inp) => {
+          ntStats[inp.dataset.ntStat] = Number(inp.value || 0);
+        });
+        const team = document
+          .getElementById('edTeamHonors')
+          .value.split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const personal = document
+          .getElementById('edPersonalHonors')
+          .value.split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        postAdminConfig(
+          {
+            dynamicConfig: {
+              candidateOverrides: {
+                [cid]: {
+                  teamLabel: document.getElementById('edTeamLabel').value.trim(),
+                  teamTitle: document.getElementById('edTeamHonorTitle').value.trim(),
+                  team,
+                  personal,
+                  clubStats,
+                  ntStats
+                }
+              }
+            }
+          },
+          '该球员年度数据与荣誉已实时更新'
+        );
+      });
+
+      document.getElementById('btnResetPlayerOverride').addEventListener('click', () => {
+        const cid = document.getElementById('selCandidate').value;
+        if (!window.confirm('确认将该球员数据与荣誉恢复为系统默认值？')) return;
+        postAdminConfig({ dynamicConfig: { candidateOverrides: { [cid]: null } } }, '已恢复该球员默认数据');
+      });
+    })();
+  </script>
+</body>
+</html>
