@@ -15,10 +15,11 @@ window.MVP_DEPLOY_CONFIG = {
   // 测试预览期保持 false：端内自动绑定懂球帝真实账号，端外电脑/手机浏览器也可按设备号测试完整收票与本机脚本统计流程
   requireDqdAppLogin: false,
 
-  // 初始票数基准：true = 上线从 0 票真实累计（未连云库时兜底显示 0）；false = 未连云库时展示预览演示票数
-  startFromZeroWhenOffline: false,
+  // 初始票数基准：true = 上线/实测从 0 票真实累计（首帧直接显示 0 票，每投一票肉眼可见实时跳动）
+  startFromZeroWhenOffline: true,
 
   // 可选：静态资源 CDN 根路径（留空 '' 走当前仓库相对路径 ./assets/...）
   cdnBase: '',
-  apiBase: ''
+  // 手机端跨网实时投票实测 HTTPS 接口隧道（指向本机实时票库，与 tally_votes.py 实时互通）
+  apiBase: 'https://c6b9aeaf0781b6.app.lhr.life'
 };

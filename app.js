@@ -8,8 +8,8 @@
  */
 
 (function () {
-  const STORAGE_KEY = 'dqd_mvp_2026_2tab_danmaku_v1';
-  const LOCAL_ADMIN_CFG_KEY = 'dqd_mvp_2026_admin_local_cfg_v1';
+  const STORAGE_KEY = 'dqd_mvp_2026_live_v55';
+  const LOCAL_ADMIN_CFG_KEY = 'dqd_mvp_2026_admin_local_cfg_v55';
   const CLIENT_ID_KEY = 'dqd_mvp_2026_preview_cid';
   const DATA = window.MVP_DATA;
   const BASE_CANDIDATES_SNAPSHOT = JSON.parse(JSON.stringify(DATA.candidates));
@@ -32,6 +32,16 @@
   }
 
   function resolveApiUrl(apiPath) {
+    const host = String(window.location.hostname || '');
+    // 若当前直接通过实测隧道域名 (*.lhr.life / *.trycloudflare.com) 或本机/局域网访问，直接走同源接口零跨域延迟
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      /^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /\.(lhr\.life|localhost\.run|trycloudflare\.com)$/i.test(host)
+    ) {
+      return apiPath;
+    }
     return `${API_BASE}${apiPath}`;
   }
 
@@ -293,6 +303,20 @@
       hasNativeDqdContainer()
     ) {
       applyNormalizedDqdUser({ isLogged: false });
+    } else if (!hasNativeDqdContainer() && !DEPLOY_CFG.requireDqdAppLogin) {
+      // 端外真机多账号实测辅助：支持在链接后加 ?test_user=球迷A 模拟不同懂球帝绑定账号在同一台手机连续测试实时跳票
+      try {
+        const params = new URLSearchParams(window.location.search || '');
+        const mockNick = (params.get('test_user') || '').trim();
+        const mockUid = (params.get('test_uid') || '').trim();
+        if (mockNick || mockUid) {
+          applyNormalizedDqdUser({
+            uid: mockUid,
+            username: mockNick || `球迷${mockUid}`,
+            isLogged: true
+          });
+        }
+      } catch (_) {}
     }
 
     const requestRefresh = () => {
@@ -450,7 +474,7 @@
       state.votedIds = data.votedIds;
       state.selectedCart = state.selectedCart.filter((id) => !state.votedIds.includes(id));
     }
-    if (data.myReviewerNo != null) {
+    if ('myReviewerNo' in data) {
       state.myReviewerNo = data.myReviewerNo;
     }
     persistState();
@@ -2791,9 +2815,13 @@
   renderAll();
   updateCountdown();
 
-  // 启动服务端真实票数同步 + 15秒实时轮询刷新全网票数
+  // 启动服务端真实票数同步 + 5秒高频实时轮询刷新全网票数（多台手机/电脑同时打开可肉眼看到实时跳票与榜单变阵）
   syncVoteStateFromServer();
-  setInterval(syncVoteStateFromServer, 15000);
+  setInterval(() => {
+    if (!document.hidden) {
+      syncVoteStateFromServer();
+    }
+  }, 5000);
 
   // 自动抓取绑定的跳转文章评论区内容并定时轮询刷新
   fetchJumpArticleComments();
