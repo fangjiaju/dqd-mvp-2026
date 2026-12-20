@@ -316,9 +316,10 @@
 
   <div class="toast hidden" id="adminToast"></div>
 
-  <script src="./deploy-config.js?v=5.3"></script>
-  <script src="./data.js?v=5.3"></script>
-  <script src="./formula.js?v=5.3"></script>
+  <script src="./deploy-config.js?v=5.4"></script>
+  <script src="./cloud-vote.js?v=5.4"></script>
+  <script src="./data.js?v=5.4"></script>
+  <script src="./formula.js?v=5.4"></script>
   <script>
     (function () {
       const LOCAL_ADMIN_CFG_KEY = 'dqd_mvp_2026_admin_local_cfg_v1';
@@ -400,6 +401,27 @@
       }
 
       async function fetchOverview() {
+        if (window.MVP_CLOUD && typeof window.MVP_CLOUD.isConfigured === 'function' && window.MVP_CLOUD.isConfigured()) {
+          try {
+            const cloudData = await window.MVP_CLOUD.fetchState('');
+            if (cloudData && cloudData.votesById) {
+              isStaticDemoMode = false;
+              const totalVotes = Object.values(cloudData.votesById).reduce((a, b) => a + Number(b || 0), 0);
+              currentOverview = {
+                votingClosed: Boolean(cloudData.votingClosed),
+                participantCount: Number(cloudData.participantCount || 0),
+                totalVotes,
+                realSubmittedBallots: Number(cloudData.participantCount || 0),
+                realUniqueAccounts: Number(cloudData.participantCount || 0),
+                votesById: cloudData.votesById,
+                dynamicConfig: cloudData.dynamicConfig || {}
+              };
+              renderAdminUI();
+              return true;
+            }
+          } catch (_) {}
+        }
+
         try {
           const resp = await fetch(`${API_BASE}/api/admin/overview`, {
             method: 'GET',

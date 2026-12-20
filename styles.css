@@ -557,6 +557,38 @@ body[data-mode="prod"] .dp-dark-header {
   box-shadow: 0 0 0 3px rgba(48, 181, 68, 0.22);
 }
 
+.dp-user-bind-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 100px;
+  font-size: 11px;
+  line-height: 19px;
+  font-weight: 500;
+  max-width: 186px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: opacity 0.16s ease, transform 0.1s ease;
+}
+
+.dp-user-bind-chip:active {
+  transform: scale(0.96);
+}
+
+.dp-user-bind-chip.is-bound {
+  background: rgba(48, 181, 68, 0.18);
+  border: 1px solid rgba(48, 181, 68, 0.55);
+  color: #5CE070;
+}
+
+.dp-user-bind-chip.is-unlogged {
+  background: rgba(255, 213, 141, 0.14);
+  border: 1px solid rgba(255, 213, 141, 0.52);
+  color: #FFD58D;
+}
+
 /* ==================== 4. 方案① 一级顶部单排分割线框导航（简洁克制、同排排布、外框+竖向分割线） ==================== */
 .dp-top-tabs {
   position: sticky;

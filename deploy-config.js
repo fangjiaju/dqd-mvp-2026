@@ -1,21 +1,24 @@
 /**
- * 2026赛季懂球帝足坛MVP评选 - 官方 HTTPS 域名与 CDN 静态资源基址配置
+ * 2026赛季懂球帝足坛MVP评选 - 纯静态无后端架构配置
  *
- * 部署模式说明：
- * 1. 【同目录部署 / 本地预览】（默认留空 ''）：
- *    HTML 与 assets/ 位于同一目录（例如一并放到 https://n.dongqiudi.com/webapp/mvp_2026/），无需修改此文件。
- *
- * 2. 【HTML 放 https://n.dongqiudi.com/webapp/ + 静态资源分离上传懂球帝 CDN】：
- *    将 assets/ 目录上传至懂球帝 OSS/CDN（并为该 CDN 目录开启 Access-Control-Allow-Origin: https://n.dongqiudi.com 以支持 Canvas 合成海报），
- *    再将下方 cdnBase 填入 CDN 目录 URL（末尾不加斜杠），例如：
- *      cdnBase: 'https://sd.qunliao.info/webapp/mvp_2026'
- *    页面内全部球星卡、奖杯高清图、10人剪影底衬、官方 Logo 与 3 首压缩版 BGM (.m4a) 将自动切换至 CDN 加速加载。
- *
- * 3. 【接口服务分离部署】：
- *    若投票与评论接口未反代在当前域名根路径 /api 下，可将 apiBase 设为反代子路径或独立 HTTPS 接口域名（末尾不加斜杠），例如：
- *      apiBase: 'https://n.dongqiudi.com/webapp/mvp_2026'
+ * 核心说明（无需公司后端接口、无需公司 GitLab）：
+ * 1. 用户端内点进 H5 自动通过 WebViewJavascriptBridge (getUserInfo) 读取并绑定懂球帝 UID 与昵称（未登录自动唤起端内原生登录框）。
+ * 2. 选票直接由前端通过 HTTPS 写入免费云端轻量票库 (Supabase REST + RLS 防篡改策略，24小时免开机收票，数据库层强校验每懂球帝账号限投1次、每次1~3人)。
+ * 3. 你在本机随时运行 `python3 tally_votes.py` 即可拉取全量绑定选票明细、计算 50%/25%/25% 实时总榜并导出 Excel CSV。
  */
 window.MVP_DEPLOY_CONFIG = {
+  // 填入你的免费 Supabase 项目 URL 与公开 anon key（仅具备单次投票 INSERT 与汇总只读 RPC 权限，无法删改或读取他人隐私）
+  supabaseUrl: '',
+  supabaseAnonKey: '',
+
+  // 正式发主贴上线时可设为 true：强制仅允许懂球帝 APP 内已自动绑定账号的用户提交（端外微信点开引导一键唤起懂球帝 APP 并自动带入已选球员）
+  // 测试预览期保持 false：端内自动绑定懂球帝真实账号，端外电脑/手机浏览器也可按设备号测试完整收票与本机脚本统计流程
+  requireDqdAppLogin: false,
+
+  // 初始票数基准：true = 上线从 0 票真实累计（未连云库时兜底显示 0）；false = 未连云库时展示预览演示票数
+  startFromZeroWhenOffline: false,
+
+  // 可选：静态资源 CDN 根路径（留空 '' 走当前仓库相对路径 ./assets/...）
   cdnBase: '',
   apiBase: ''
 };

@@ -9,7 +9,9 @@
   <title>2026赛季足坛MVP评选 · 懂球帝</title>
   <link rel="icon" type="image/png" href="./assets/brand/dqd-icon.png" />
   <link rel="apple-touch-icon" href="./assets/brand/dqd-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=5.3" />
+  <link rel="stylesheet" href="./styles.css?v=5.4" />
+  <script src="./bridge/dqd-bridge.js?v=5.4"></script>
+  <script src="./bridge/dqd-user-init.js?v=5.4"></script>
 </head>
 <body data-layout="top-nav" data-mode="prod">
   <div class="dqd-app-shell layout-top-nav" id="appShell">
@@ -18,7 +20,7 @@
     <header class="dp-dark-header">
       <div class="dp-hero-stage">
         <div class="dp-hero-mural" aria-hidden="true">
-          <img src="./assets/brand/hero-10-silhouettes.png?v=5.3" alt="" class="dp-hero-mural-img" />
+          <img src="./assets/brand/hero-10-silhouettes.png?v=5.4" alt="" class="dp-hero-mural-img" />
         </div>
 
         <div class="dp-navbar">
@@ -49,6 +51,7 @@
           <h1 class="dp-hero-title"><span class="dp-hero-year">2026</span>足坛年度MVP</h1>
           <div class="dp-hero-meta">
             <span><i class="dp-live-dot"></i><b class="din-num" id="statParticipants">542,819</b> 人已参与</span>
+            <button type="button" class="dp-user-bind-chip hidden" id="btnUserBindChip"></button>
             <span class="dp-meta-divider hidden" id="heroFinaleDivider">|</span>
             <span class="din-num dp-gold-text hidden" id="countdownTimer"></span>
           </div>
@@ -142,10 +145,11 @@
 
   <div class="dp-toast-wrap" id="toastContainer" aria-live="polite"></div>
 
-  <script src="./deploy-config.js?v=5.3"></script>
-  <script src="./qrcode-mini.js?v=5.3"></script>
-  <script src="./data.js?v=5.3"></script>
-  <script src="./formula.js?v=5.3"></script>
-  <script src="./app.js?v=5.3"></script>
+  <script src="./deploy-config.js?v=5.4"></script>
+  <script src="./cloud-vote.js?v=5.4"></script>
+  <script src="./qrcode-mini.js?v=5.4"></script>
+  <script src="./data.js?v=5.4"></script>
+  <script src="./formula.js?v=5.4"></script>
+  <script src="./app.js?v=5.4"></script>
 </body>
 </html>

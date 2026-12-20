@@ -73,15 +73,42 @@
   }
   const PREVIEW_CLIENT_ID = getOrCreatePreviewClientId();
 
+  const START_ZERO_OFFLINE = Boolean(DEPLOY_CFG.startFromZeroWhenOffline);
   const defaultVotes = {};
   DATA.candidates.forEach((c) => {
-    defaultVotes[c.id] = c.initialVotes;
+    defaultVotes[c.id] = START_ZERO_OFFLINE ? 0 : c.initialVotes;
   });
 
   const saved = loadSavedState();
   const rawHashPage = (location.hash || '').replace('#', '');
   const validPages = ['vote', 'rank'];
   const initialPage = rawHashPage === 'community' ? 'rank' : validPages.includes(rawHashPage) ? rawHashPage : 'vote';
+
+  function resolveInitialPicksFromQuery(alreadyVotedIds) {
+    if (Array.isArray(alreadyVotedIds) && alreadyVotedIds.length > 0) return [];
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      const rawPicks = params.get('picks') || '';
+      if (!rawPicks) return [];
+      const validIdSet = new Set(DATA.candidates.map((c) => c.id));
+      const picked = [];
+      rawPicks.split(',').forEach((item) => {
+        const id = item.trim();
+        if (validIdSet.has(id) && !picked.includes(id) && picked.length < MAX_ACCOUNT_VOTES) {
+          picked.push(id);
+        }
+      });
+      if (picked.length > 0) {
+        params.delete('picks');
+        const nextQuery = params.toString();
+        const nextUrl = window.location.pathname + (nextQuery ? `?${nextQuery}` : '') + (window.location.hash || '');
+        history.replaceState(null, '', nextUrl);
+      }
+      return picked;
+    } catch (_) {
+      return [];
+    }
+  }
 
   const systemPrefersDark =
     typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -90,11 +117,17 @@
     theme: IS_PROD_VIEW ? (systemPrefersDark ? 'dark' : 'light') : saved.theme === 'dark' ? 'dark' : 'light',
     activePage: initialPage,
     stage: IS_PROD_VIEW ? 'voting' : saved.stage || 'voting',
-    env: 'app_logged',                               // 'app_logged' | 'app_guest' | 'wechat'
+    env: IS_IN_DQD_APP ? 'app_guest' : 'app_logged', // 'app_logged' | 'app_guest' | 'wechat'
     dqdAuth: {
       inApp: IS_IN_DQD_APP,
       authorization: '',
       uuid: ''
+    },
+    dqdUser: {
+      uid: '',
+      username: '',
+      avatar: '',
+      isLogged: false
     },
     articleId: resolveBoundArticleId(),
     danmakuLiveSynced: false,
@@ -103,10 +136,15 @@
     annualScope: 'both',                             // 'both' | 'club' | 'nt'
     posFilter: 'ALL',                                // 'ALL' | 'FW' | 'MID_DEF'
     votesById: saved.votesById || { ...defaultVotes },
-    participantCount: saved.participantCount || DATA.meta.baseParticipantCount,
+    participantCount:
+      saved.participantCount != null
+        ? saved.participantCount
+        : START_ZERO_OFFLINE
+        ? 0
+        : DATA.meta.baseParticipantCount,
     myReviewerNo: saved.myReviewerNo || null,
     votedIds: saved.votedIds || [],
-    selectedCart: [],
+    selectedCart: resolveInitialPicksFromQuery(saved.votedIds || []),
     danmakuPaused: false,
     danmaku: JSON.parse(JSON.stringify(DATA.initialDanmaku || [])),
     standings: null
@@ -153,97 +191,148 @@
     }
   }
 
-  /* ==================== 懂球帝端内 JSBridge 登录态自动桥接（完整兼容 iOS WVJBCallbacks + Android Ready 双机制） ==================== */
-  function parseBridgePayload(val) {
-    if (typeof val !== 'string') return val;
-    try {
-      return JSON.parse(val);
-    } catch (_) {
-      return val;
-    }
-  }
+  /* ==================== 懂球帝端内 JSBridge 自动登录与账号实时绑定 ==================== */
+  const AUTOLOGIN_GUARD_KEY = 'dqd_mvp_2026_autologin_once';
 
-  function unwrapBridgeUser(raw) {
-    const envelope = parseBridgePayload(raw) || {};
-    const data = parseBridgePayload(envelope.data) || envelope;
-    const result = parseBridgePayload(data.result) || data;
-    return parseBridgePayload(result.userInfo) || parseBridgePayload(result.user) || result || {};
-  }
-
-  function connectDqdBridge(callback) {
-    const existing = [window.WebViewJavascriptBridge, window.$bridge, window.JSBridge, window.bridge].find(
-      (b) => b && typeof b.callHandler === 'function'
+  function hasNativeDqdContainer() {
+    return Boolean(
+      IS_IN_DQD_APP ||
+        (window.DQDBridge && typeof window.DQDBridge.findNative === 'function' && window.DQDBridge.findNative()) ||
+        window.WebViewJavascriptBridge ||
+        window.$bridge
     );
-    if (existing) {
-      callback(existing);
+  }
+
+  function getCurrentVoterKey() {
+    if (state.dqdUser.uid) {
+      return `dqd:${state.dqdUser.uid}`;
+    }
+    if (state.dqdUser.username) {
+      return `dqd_name:${state.dqdUser.username}`;
+    }
+    if (state.dqdAuth.authorization) {
+      return `dqd_auth:${state.dqdAuth.authorization.slice(0, 48)}`;
+    }
+    return `device:${PREVIEW_CLIENT_ID}`;
+  }
+
+  function buildWakeDqdAppUrl() {
+    let target = buildCleanVotingShareUrl();
+    try {
+      const u = new URL(target);
+      if (state.selectedCart.length > 0) {
+        u.searchParams.set('picks', state.selectedCart.join(','));
+      }
+      target = u.toString();
+    } catch (_) {}
+    return `dongqiudi:///url/${encodeURIComponent(target)}`;
+  }
+
+  function triggerNativeDqdLogin(manual = false) {
+    if (!hasNativeDqdContainer()) {
+      if (manual) {
+        openEnvInterceptModal('wechat');
+      }
       return;
     }
-    let settled = false;
-    const once = function (b) {
-      if (settled || !b) return;
-      settled = true;
-      callback(b);
-    };
-    document.addEventListener(
-      'WebViewJavascriptBridgeReady',
-      function () {
-        once(window.WebViewJavascriptBridge || window.$bridge);
-      },
-      false
-    );
-    if (window.WVJBCallbacks) {
-      window.WVJBCallbacks.push(once);
-    } else {
-      window.WVJBCallbacks = [once];
-      const iframe = document.createElement('iframe');
-      iframe.style.display = 'none';
-      iframe.src = 'https://__bridge_loaded__';
-      document.documentElement.appendChild(iframe);
-      setTimeout(function () {
-        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-      }, 0);
+    if (!manual) {
+      try {
+        if (sessionStorage.getItem(AUTOLOGIN_GUARD_KEY) === '1') return;
+        sessionStorage.setItem(AUTOLOGIN_GUARD_KEY, '1');
+      } catch (_) {}
     }
+    showToast('正在唤起懂球帝账号登录…');
+    setTimeout(() => {
+      window.location.href = 'dongqiudi:///native/login';
+    }, manual ? 120 : 280);
   }
 
-  function applyDqdUserPayload(raw) {
-    const user = unwrapBridgeUser(raw);
-    const auth = user.Authorization || user.authorization || user.token || user.access_token || '';
-    const uid = user.uid || user.userId || user.user_id || user.id || '';
-    const devUuid = user.uuid || user.UUID || '';
-    if (auth || uid) {
-      state.dqdAuth.authorization = String(auth || (uid ? `uid:${uid}` : ''));
-      state.dqdAuth.uuid = String(devUuid || '');
+  function applyNormalizedDqdUser(info) {
+    if (!info || typeof info !== 'object') return;
+    const uid = String(info.uid || '').trim();
+    const username = String(info.username || '').trim();
+    const avatar = String(info.avatar || '').trim();
+    const auth = String(info.authorization || '').trim();
+    const devUuid = String(info.uuid || '').trim();
+    const isLogged = Boolean(info.isLogged || uid || username || auth);
+
+    if (isLogged) {
+      const prevKey = getCurrentVoterKey();
+      state.dqdUser = { uid, username, avatar, isLogged: true };
+      state.dqdAuth.inApp = true;
+      state.dqdAuth.authorization = auth || (uid ? `uid:${uid}` : `user:${username}`);
+      state.dqdAuth.uuid = devUuid;
       state.env = 'app_logged';
-      syncVoteStateFromServer();
-    } else if (IS_IN_DQD_APP) {
-      state.env = 'app_guest';
+      renderHeaderAndBadges();
+      if (getCurrentVoterKey() !== prevKey) {
+        syncVoteStateFromServer();
+      }
+      return;
     }
-    renderHeaderAndBadges();
+
+    if (hasNativeDqdContainer()) {
+      state.dqdUser = { uid: '', username: '', avatar: '', isLogged: false };
+      state.dqdAuth.authorization = '';
+      state.env = 'app_guest';
+      renderHeaderAndBadges();
+      // 用户点进 H5 若处于懂球帝端内未登录状态，自动唤起一次原生登录框完成账号绑定
+      triggerNativeDqdLogin(false);
+    }
   }
 
   function initDqdClientAuth() {
-    if (!IS_IN_DQD_APP && !(window.WebViewJavascriptBridge || window.$bridge)) return;
-    connectDqdBridge(function (bridge) {
-      try {
-        if (bridge && !bridge._messageHandler && typeof bridge.init === 'function') {
-          bridge.init(function () {});
+    window.addEventListener('dqd:user-info', (ev) => {
+      applyNormalizedDqdUser((ev && ev.detail) || {});
+    });
+
+    if (window.__dqd_user) {
+      applyNormalizedDqdUser(window.__dqd_user);
+    } else if (
+      window.__dqd_user_bridge_state &&
+      window.__dqd_user_bridge_state.completedOnce &&
+      hasNativeDqdContainer()
+    ) {
+      applyNormalizedDqdUser({ isLogged: false });
+    }
+
+    const requestRefresh = () => {
+      if (typeof window.refreshDqdBridgeUser === 'function') {
+        window.refreshDqdBridgeUser();
+      }
+    };
+
+    if (hasNativeDqdContainer()) {
+      requestRefresh();
+      let tries = 0;
+      const pollTimer = setInterval(() => {
+        tries += 1;
+        if (state.dqdUser.isLogged || tries > 13) {
+          clearInterval(pollTimer);
+          return;
         }
-        if (bridge && typeof bridge.callHandler === 'function') {
-          bridge.callHandler('getUserInfo', {}, applyDqdUserPayload);
-        }
-        if (bridge && typeof bridge.registerHandler === 'function') {
-          bridge.registerHandler('refreshSignModule', function () {
-            bridge.callHandler('getUserInfo', {}, applyDqdUserPayload);
-          });
-          bridge.registerHandler('updateUserInfo', applyDqdUserPayload);
-        }
-      } catch (err) {
-        // fallback safely
+        requestRefresh();
+      }, 450);
+    }
+
+    // 从端内原生登录页返回 H5 时自动重读 getUserInfo 并实时刷新已绑定账号
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && hasNativeDqdContainer() && !state.dqdUser.isLogged) {
+        requestRefresh();
+      }
+    });
+    window.addEventListener('pageshow', () => {
+      if (hasNativeDqdContainer() && !state.dqdUser.isLogged) {
+        requestRefresh();
+      }
+    });
+    window.addEventListener('focus', () => {
+      if (hasNativeDqdContainer() && !state.dqdUser.isLogged) {
+        requestRefresh();
       }
     });
   }
 
-  /* ==================== 服务端真实投票数据库读写同步 (/api/vote-state & /api/vote) ==================== */
+  /* ==================== 云端轻量票库 / 本地票池读写同步 ==================== */
   function buildVoteApiHeaders() {
     const headers = {
       Accept: 'application/json',
@@ -255,6 +344,12 @@
     }
     if (state.dqdAuth.uuid) {
       headers['X-DQD-UUID'] = state.dqdAuth.uuid;
+    }
+    if (state.dqdUser.uid) {
+      headers['X-DQD-UID'] = state.dqdUser.uid;
+    }
+    if (state.dqdUser.username) {
+      headers['X-DQD-Username'] = encodeURIComponent(state.dqdUser.username);
     }
     return headers;
   }
@@ -364,6 +459,19 @@
   }
 
   async function syncVoteStateFromServer() {
+    // 1. 优先直连免后端轻量云端票库 (Supabase PostgREST RPC)
+    if (window.MVP_CLOUD && typeof window.MVP_CLOUD.isConfigured === 'function' && window.MVP_CLOUD.isConfigured()) {
+      try {
+        const cloudData = await window.MVP_CLOUD.fetchState(getCurrentVoterKey());
+        if (cloudData) {
+          applyServerVotePayload(cloudData);
+          return;
+        }
+      } catch (_) {
+        // 云端瞬时波动时优雅降级保留当前视图
+      }
+    }
+
     if (window.location.protocol === 'file:') {
       applyLocalAdminFallback();
       renderAll();
@@ -742,6 +850,29 @@
     });
 
     document.getElementById('statParticipants').textContent = formatNumber(state.participantCount);
+
+    const userChip = document.getElementById('btnUserBindChip');
+    if (userChip) {
+      userChip.classList.remove('is-bound', 'is-unlogged');
+      if (state.dqdUser.isLogged) {
+        const displayLabel = state.dqdUser.username
+          ? `@${state.dqdUser.username}`
+          : `UID:${state.dqdUser.uid}`;
+        userChip.textContent = `✓ 已绑定 ${displayLabel}`;
+        userChip.classList.add('is-bound');
+        userChip.classList.remove('hidden');
+      } else if (hasNativeDqdContainer() || (!IS_PROD_VIEW && state.env === 'app_guest')) {
+        userChip.textContent = '登录懂球帝账号 ›';
+        userChip.classList.add('is-unlogged');
+        userChip.classList.remove('hidden');
+      } else if (DEPLOY_CFG.requireDqdAppLogin || (!IS_PROD_VIEW && state.env === 'wechat')) {
+        userChip.textContent = '打开懂球帝APP投票 ›';
+        userChip.classList.add('is-unlogged');
+        userChip.classList.remove('hidden');
+      } else {
+        userChip.classList.add('hidden');
+      }
+    }
 
     const topShareText = document.getElementById('topShareText');
     if (topShareText) {
@@ -1370,20 +1501,23 @@
     }
     if (state.selectedCart.length === 0) return;
 
-    // 真实懂球帝客户端内未登录时直接唤起客户端原生登录协议
-    if (IS_IN_DQD_APP && !state.dqdAuth.authorization) {
-      showToast('请先登录您的懂球帝账号');
-      setTimeout(() => {
-        window.location.href = 'dongqiudi:///native/login';
-      }, 600);
+    // 1. 真实懂球帝客户端内未登录时直接唤起客户端原生登录协议完成绑定
+    if (hasNativeDqdContainer() && !state.dqdUser.isLogged && !state.dqdAuth.authorization) {
+      triggerNativeDqdLogin(true);
       return;
     }
 
-    if (state.env === 'wechat') {
+    // 2. 若开启了正式上线强校验 (requireDqdAppLogin: true)，端外浏览器引导一键唤起懂球帝 APP 并保留已选球员
+    if (DEPLOY_CFG.requireDqdAppLogin && !state.dqdUser.isLogged && !hasNativeDqdContainer()) {
       openEnvInterceptModal('wechat');
       return;
     }
-    if (state.env === 'app_guest') {
+
+    if (!IS_PROD_VIEW && state.env === 'wechat') {
+      openEnvInterceptModal('wechat');
+      return;
+    }
+    if (!IS_PROD_VIEW && state.env === 'app_guest' && !state.dqdUser.isLogged) {
       openEnvInterceptModal('app_guest');
       return;
     }
@@ -1398,18 +1532,76 @@
     const submitBtn = document.getElementById('btnSubmitBallot');
     if (submitBtn) submitBtn.disabled = true;
 
+    // 1. 优先写入免费云端轻量票库 (Supabase PostgREST 实名绑定直写，免公司后端)
+    if (window.MVP_CLOUD && typeof window.MVP_CLOUD.isConfigured === 'function' && window.MVP_CLOUD.isConfigured()) {
+      try {
+        const res = await window.MVP_CLOUD.submitBallot({
+          voterKey: getCurrentVoterKey(),
+          dqdUid: state.dqdUser.uid,
+          dqdUsername: state.dqdUser.username,
+          picks: submittedIds,
+          deviceId: PREVIEW_CLIENT_ID
+        });
+        if (res && res.ok) {
+          state.selectedCart = [];
+          if (res.data) {
+            applyServerVotePayload(res.data);
+          } else {
+            submittedIds.forEach((id) => {
+              state.votesById[id] = (state.votesById[id] || 0) + 1;
+              if (!state.votedIds.includes(id)) state.votedIds.push(id);
+            });
+            if (!state.myReviewerNo) {
+              state.participantCount += 1;
+              state.myReviewerNo = state.participantCount;
+            }
+            persistState();
+            renderAll();
+          }
+          const whoTag = state.dqdUser.username ? `（@${state.dqdUser.username}）` : '';
+          showToast(`投票成功${whoTag}，选票已实时计入票库！`);
+          openPosterModal(state.votedIds.length ? state.votedIds : submittedIds, 'ballot');
+          return;
+        }
+        if (res && res.duplicate) {
+          state.selectedCart = [];
+          if (res.data) {
+            applyServerVotePayload(res.data);
+          }
+          if (submitBtn) submitBtn.disabled = false;
+          showToast(res.message || '每个懂球帝账号限投一次，你的账号已完成投票');
+          return;
+        }
+        if (res && !res.notConfigured) {
+          if (submitBtn) submitBtn.disabled = false;
+          showToast(res.message || '云端选票提交异常，请稍后重试');
+          syncVoteStateFromServer();
+          return;
+        }
+      } catch (err) {
+        if (submitBtn) submitBtn.disabled = false;
+        showToast('网络连接波动，请稍后重试提交');
+        return;
+      }
+    }
+
+    // 2. 本地 Python server.py 预览接口兜底
     if (window.location.protocol !== 'file:') {
       try {
         const resp = await fetch(resolveApiUrl('/api/vote'), {
           method: 'POST',
           headers: buildVoteApiHeaders(),
-          body: JSON.stringify({ candidate_ids: submittedIds })
+          body: JSON.stringify({
+            candidate_ids: submittedIds,
+            dqd_uid: state.dqdUser.uid,
+            dqd_username: state.dqdUser.username
+          })
         });
         const json = await resp.json().catch(() => null);
         if (resp.ok && json && json.code === 0 && json.data) {
           state.selectedCart = [];
           applyServerVotePayload(json.data);
-          showToast(`投票成功，已写入服务端票池（+${submittedIds.length}票）`);
+          showToast(`投票成功，已写入票池（+${submittedIds.length}票）`);
           openPosterModal(state.votedIds.length ? state.votedIds : submittedIds, 'ballot');
           return;
         }
@@ -1420,7 +1612,7 @@
           return;
         }
       } catch (err) {
-        // 若当前为纯静态托管无后端，回退本地模拟写入
+        // 若当前尚未填入云库参数且无本地后端，回退浏览器本地演示写入
       }
     }
 
@@ -1603,34 +1795,46 @@
   }
 
   function openEnvInterceptModal(envType) {
+    const isRealStrict = Boolean(DEPLOY_CFG.requireDqdAppLogin || IS_PROD_VIEW);
     if (envType === 'wechat') {
+      const btnLbl = isRealStrict ? '打开懂球帝 APP 绑定账号投票' : '模拟唤起 APP 并提交选票';
       openModal(`
         <h3 class="modal-title">请在懂球帝 APP 内完成投票</h3>
         <p class="modal-subtitle">每个懂球帝账号限投一次，每次最多投给三名球员</p>
         <div class="rule-block">
           <p style="font-size:13px;color:var(--dp-color4);line-height:20px;">
-            当前为微信外链环境，点击下方按钮将通过 Universal Link 唤起懂球帝客户端并保留已选球员。
+            为确保选票与真实懂球帝账号唯一绑定，点击下方按钮将唤起懂球帝客户端，自动登录并带入你已选的球员。
           </p>
         </div>
-        <button type="button" class="modal-primary-btn" id="btnWakeAppNow">模拟唤起 APP 并提交选票</button>
+        <button type="button" class="modal-primary-btn" id="btnWakeAppNow">${btnLbl}</button>
       `);
       document.getElementById('btnWakeAppNow').addEventListener('click', () => {
+        if (isRealStrict) {
+          window.location.href = buildWakeDqdAppUrl();
+          return;
+        }
         state.env = 'app_logged';
         closeModal();
         commitBallotSubmission();
       });
     } else {
+      const btnLbl = hasNativeDqdContainer() ? '立即唤起懂球帝登录' : '模拟登录并提交选票';
       openModal(`
-        <h3 class="modal-title">懂球帝账号登录</h3>
+        <h3 class="modal-title">懂球帝账号登录绑定</h3>
         <p class="modal-subtitle">每个懂球帝账号限投一次，每次最多投给三名球员</p>
         <div class="rule-block">
           <p style="font-size:13px;color:var(--dp-color4);line-height:20px;">
-            当前为未登录访客态，端内真实环境下将自动跳转 <code>dongqiudi:///native/login</code> 唤起原生登录框。
+            登录后将自动绑定你的懂球帝 UID 与昵称并完成本次选票计入。
           </p>
         </div>
-        <button type="button" class="modal-primary-btn" id="btnSimLoginNow">模拟登录并提交选票</button>
+        <button type="button" class="modal-primary-btn" id="btnSimLoginNow">${btnLbl}</button>
       `);
       document.getElementById('btnSimLoginNow').addEventListener('click', () => {
+        if (hasNativeDqdContainer()) {
+          closeModal();
+          triggerNativeDqdLogin(true);
+          return;
+        }
         state.env = 'app_logged';
         closeModal();
         commitBallotSubmission();
@@ -1901,17 +2105,18 @@
     ctx.font = '800 46px "Source Han Sans SC", "PingFang SC", sans-serif';
     ctx.fillText(titleStr, titleStartX + yearW + titleGap, 156);
 
-    // 副标题（根据模式区分）
+    // 副标题（根据模式区分，已绑定懂球帝昵称时直接展示专属 @昵称）
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFD58D';
     ctx.font = '500 20px "PingFang SC", sans-serif';
+    const boundNickPrefix = state.dqdUser && state.dqdUser.username ? `@${state.dqdUser.username} · ` : '';
     const subHeaderText =
       mode === 'invite'
         ? `10大候选巨星巅峰竞逐 · 已有 ${formatNumber(state.participantCount)} 人参与`
         : isFinale
         ? '三维投票比例模型最终加冕'
-        : `第 ${formatNumber(reviewerNo)} 位懂球帝年度评审官`;
-    ctx.fillText(subHeaderText, W / 2, 194);
+        : `${boundNickPrefix}第 ${formatNumber(reviewerNo)} 位懂球帝年度评审官`;
+    ctx.fillText(subHeaderText, W / 2, 194, W - 96);
 
     // 3. 中央主舞台容器
     const stageX = 52;
@@ -2319,6 +2524,24 @@
         persistState();
         renderAll();
         showToast('当前账号 3 张选票状态已重置');
+      });
+    }
+
+    const btnUserChip = document.getElementById('btnUserBindChip');
+    if (btnUserChip) {
+      btnUserChip.addEventListener('click', () => {
+        if (state.dqdUser.isLogged) {
+          const who = state.dqdUser.username
+            ? `@${state.dqdUser.username}`
+            : `UID:${state.dqdUser.uid}`;
+          showToast(`已绑定懂球帝账号 ${who}（每账号限投一次）`);
+          return;
+        }
+        if (hasNativeDqdContainer() || (!IS_PROD_VIEW && state.env === 'app_guest')) {
+          triggerNativeDqdLogin(true);
+          return;
+        }
+        openEnvInterceptModal('wechat');
       });
     }
 
