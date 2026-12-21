@@ -33,8 +33,8 @@
 
   // 国内移动网络 (4G/5G/微信/端内) 多 CDN 自动容灾：当 github.io 图片报错或超时卡住时，自动秒切 Gcore / Cloudflare 镜像节点
   const BACKUP_ASSET_CDNS = [
-    'https://gcore.jsdelivr.net/gh/fangjiaju/dqd-mvp-2026@v5.6',
-    'https://testingcf.jsdelivr.net/gh/fangjiaju/dqd-mvp-2026@v5.6'
+    'https://testingcf.jsdelivr.net/gh/fangjiaju/dqd-mvp-2026@v5.6',
+    'https://gcore.jsdelivr.net/gh/fangjiaju/dqd-mvp-2026@v5.6'
   ];
 
   function extractRelativeAssetPath(urlStr) {
@@ -76,8 +76,8 @@
           }
         });
       };
-      setTimeout(checkStalledImages, 3200);
-      setTimeout(checkStalledImages, 7000);
+      setTimeout(checkStalledImages, 6500);
+      setTimeout(checkStalledImages, 13000);
     }
   }
   installMultiCdnImageFailover();
