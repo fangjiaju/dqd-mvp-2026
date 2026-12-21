@@ -21,5 +21,5 @@ window.MVP_DEPLOY_CONFIG = {
   // 可选：静态资源 CDN 根路径（留空 '' 走当前仓库相对路径 ./assets/...）
   cdnBase: '',
   // 手机端跨网实时投票实测 HTTPS 接口隧道（指向本机实时票库，与 tally_votes.py 实时互通）
-  apiBase: 'https://40c25f7a100ddb.app.lhr.life'
+  apiBase: 'https://b31322578b0f02.app.lhr.life'
 };
