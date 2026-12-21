@@ -18,15 +18,16 @@
   }
 
   function buildHeaders(key, extra) {
-    return Object.assign(
-      {
-        apikey: key,
-        Authorization: 'Bearer ' + key,
-        'Content-Type': 'application/json',
-        Accept: 'application/json'
-      },
-      extra || {}
-    );
+    var base = {
+      apikey: key,
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    };
+    // 兼容新版 sb_publishable_... 密钥（仅走 apikey 头）与旧版 JWT anon 密钥
+    if (/^eyJ/i.test(key)) {
+      base.Authorization = 'Bearer ' + key;
+    }
+    return Object.assign(base, extra || {});
   }
 
   async function fetchCloudVoteState(voterKey) {
@@ -108,11 +109,36 @@
     };
   }
 
+  async function adminManageCloud(adminToken, action, payload) {
+    var cfg = getCfg();
+    if (!cfg.enabled) {
+      return { ok: false, notConfigured: true };
+    }
+    var resp = await fetch(cfg.url + '/rest/v1/rpc/admin_manage_mvp', {
+      method: 'POST',
+      headers: buildHeaders(cfg.key),
+      body: JSON.stringify({
+        p_admin_token: String(adminToken || '').trim(),
+        p_action: String(action || 'overview'),
+        p_payload: payload && typeof payload === 'object' ? payload : {}
+      })
+    });
+    var body = await resp.json().catch(function () {
+      return null;
+    });
+    if (!resp.ok) {
+      var errMsg = (body && (body.message || body.details)) || '管理口令错误或云端请求失败';
+      return { ok: false, unauthorized: resp.status === 401 || resp.status === 403 || (body && body.code === '42501'), message: errMsg };
+    }
+    return { ok: true, data: body };
+  }
+
   root.MVP_CLOUD = {
     isConfigured: function () {
       return getCfg().enabled;
     },
     fetchState: fetchCloudVoteState,
-    submitBallot: submitCloudBallot
+    submitBallot: submitCloudBallot,
+    adminManage: adminManageCloud
   };
 })(window);

@@ -170,9 +170,9 @@
         <h2 class="card-title"><i></i>输入运营管理口令</h2>
       </div>
       <div class="field" style="margin-bottom:14px;">
-        <label for="adminTokenInput">管理口令 (DQD_ADMIN_TOKEN)</label>
-        <input type="password" id="adminTokenInput" placeholder="默认口令：dqd2026mvp" value="dqd2026mvp" />
-        <span class="hint">线上生产环境可通过环境变量 DQD_ADMIN_TOKEN 自定义强口令；纯静态预览环境（如 GitHub Pages）自动进入浏览器本地热更新演示模式。</span>
+        <label for="adminTokenInput">云端运营管理口令</label>
+        <input type="password" id="adminTokenInput" placeholder="请输入云端管理口令" value="" />
+        <span class="hint">连接云端 24 小时实时票库，无需本机开机即可远程查看实时得票、绑定跳转文章 ID、一键清零测试票、锁票加冕与导出 CSV。</span>
       </div>
       <button type="button" class="btn-primary" id="btnAdminLogin" style="width:100%;">进入运营管理后台</button>
     </div>
@@ -316,10 +316,10 @@
 
   <div class="toast hidden" id="adminToast"></div>
 
-  <script src="./deploy-config.js?v=5.7"></script>
-  <script src="./cloud-vote.js?v=5.7"></script>
-  <script src="./data.js?v=5.7"></script>
-  <script src="./formula.js?v=5.7"></script>
+  <script src="./deploy-config.js?v=5.8"></script>
+  <script src="./cloud-vote.js?v=5.8"></script>
+  <script src="./data.js?v=5.8"></script>
+  <script src="./formula.js?v=5.8"></script>
   <script>
     (function () {
       const LOCAL_ADMIN_CFG_KEY = 'dqd_mvp_2026_admin_local_cfg_v1';
@@ -329,8 +329,9 @@
       const FORMULA = window.MVP_FORMULA;
 
       const BASE_CANDIDATES = JSON.parse(JSON.stringify(DATA.candidates));
-      let adminToken = sessionStorage.getItem('dqd_mvp_admin_token') || 'dqd2026mvp';
+      let adminToken = sessionStorage.getItem('dqd_mvp_admin_token') || '';
       let isStaticDemoMode = false;
+      let isCloudMode = false;
       let currentOverview = null;
 
       const DIMS_BY_POS = {
@@ -402,24 +403,16 @@
 
       async function fetchOverview() {
         if (window.MVP_CLOUD && typeof window.MVP_CLOUD.isConfigured === 'function' && window.MVP_CLOUD.isConfigured()) {
-          try {
-            const cloudData = await window.MVP_CLOUD.fetchState('');
-            if (cloudData && cloudData.votesById) {
-              isStaticDemoMode = false;
-              const totalVotes = Object.values(cloudData.votesById).reduce((a, b) => a + Number(b || 0), 0);
-              currentOverview = {
-                votingClosed: Boolean(cloudData.votingClosed),
-                participantCount: Number(cloudData.participantCount || 0),
-                totalVotes,
-                realSubmittedBallots: Number(cloudData.participantCount || 0),
-                realUniqueAccounts: Number(cloudData.participantCount || 0),
-                votesById: cloudData.votesById,
-                dynamicConfig: cloudData.dynamicConfig || {}
-              };
-              renderAdminUI();
-              return true;
-            }
-          } catch (_) {}
+          const res = await window.MVP_CLOUD.adminManage(adminToken, 'overview', {});
+          if (!res.ok) {
+            showToast(res.message || '云端管理口令错误，请重新输入');
+            return false;
+          }
+          isCloudMode = true;
+          isStaticDemoMode = false;
+          currentOverview = res.data;
+          renderAdminUI();
+          return true;
         }
 
         try {
@@ -468,7 +461,10 @@
 
       function renderAdminUI() {
         const badge = document.getElementById('backendModeBadge');
-        if (isStaticDemoMode) {
+        if (isCloudMode) {
+          badge.textContent = '已连接 24 小时云端实时票库 (Singapore)';
+          badge.classList.remove('demo');
+        } else if (isStaticDemoMode) {
           badge.textContent = '静态预览演示模式（同浏览器实时同步）';
           badge.classList.add('demo');
         } else {
@@ -560,6 +556,17 @@
       }
 
       async function postAdminConfig(payload, successMsg) {
+        if (isCloudMode && window.MVP_CLOUD) {
+          const res = await window.MVP_CLOUD.adminManage(adminToken, 'save_config', payload);
+          if (res.ok && res.data) {
+            currentOverview = res.data;
+            renderAdminUI();
+            showToast(successMsg);
+          } else {
+            showToast((res && res.message) || '云端保存失败');
+          }
+          return;
+        }
         if (isStaticDemoMode) {
           if ('votingClosed' in payload) currentOverview.votingClosed = Boolean(payload.votingClosed);
           if (payload.dynamicConfig) {
@@ -599,6 +606,18 @@
       }
 
       async function postResetVotes(mode) {
+        if (isCloudMode && window.MVP_CLOUD) {
+          const act = mode === 'demo' ? 'restore_demo' : 'reset_zero';
+          const res = await window.MVP_CLOUD.adminManage(adminToken, act, {});
+          if (res.ok && res.data) {
+            currentOverview = res.data;
+            renderAdminUI();
+            showToast(mode === 'demo' ? '云端已恢复演示票池' : '云端票池已全部清零，正式从 0 票起算');
+          } else {
+            showToast((res && res.message) || '云端操作失败');
+          }
+          return;
+        }
         if (isStaticDemoMode) {
           const isDemo = mode === 'demo';
           const map = {};
@@ -656,8 +675,8 @@
         postResetVotes('demo');
       });
 
-      document.getElementById('btnExportCsv').addEventListener('click', () => {
-        if (isStaticDemoMode) {
+      document.getElementById('btnExportCsv').addEventListener('click', async () => {
+        if (isCloudMode || isStaticDemoMode) {
           const standings = FORMULA.evaluateStandings({
             candidates: BASE_CANDIDATES,
             votesById: currentOverview.votesById || {},
@@ -669,10 +688,23 @@
               `${c.rank},${c.id},${c.name},${c.metrics.votes},${c.sharesPct.fan.toFixed(2)},${c.metrics.officialWeighted.toFixed(2)},${c.metrics.dqdTrimmed.toFixed(2)},${c.activeDisplayScore.toFixed(2)}`
             );
           });
+          if (isCloudMode && window.MVP_CLOUD) {
+            const detailRes = await window.MVP_CLOUD.adminManage(adminToken, 'list_ballots', {});
+            if (detailRes.ok && detailRes.data && Array.isArray(detailRes.data.ballots)) {
+              lines.push('');
+              lines.push('提交序号,懂球帝UID,懂球帝昵称,唯一绑定键,所投球员ID,设备标识,提交时间');
+              detailRes.data.ballots.forEach((b) => {
+                const pstr = Array.isArray(b.picks) ? b.picks.join('|') : '';
+                lines.push(
+                  `${b.seq || ''},${b.dqd_uid || '-'},"${String(b.dqd_username || '-').replace(/"/g, '""')}","${String(b.voter_key || '').replace(/"/g, '""')}",${pstr},${b.device_id || '-'},${b.created_at || ''}`
+                );
+              });
+            }
+          }
           const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
           const a = document.createElement('a');
           a.href = URL.createObjectURL(blob);
-          a.download = 'dqd_mvp_2026_votes.csv';
+          a.download = 'dqd_mvp_2026_cloud_votes.csv';
           a.click();
           return;
         }

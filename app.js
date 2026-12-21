@@ -28,6 +28,9 @@
   let lastRepoApiRefreshTs = 0;
 
   async function refreshLiveApiBaseFromRepo(force = false) {
+    if (window.MVP_CLOUD && typeof window.MVP_CLOUD.isConfigured === 'function' && window.MVP_CLOUD.isConfigured()) {
+      return liveApiBase;
+    }
     if (!/github\.io$/i.test(window.location.hostname || '')) return liveApiBase;
     const now = Date.now();
     if (!force && now - lastRepoApiRefreshTs < 8000) return liveApiBase;
