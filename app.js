@@ -24,6 +24,30 @@
   const DEPLOY_CFG = window.MVP_DEPLOY_CONFIG || {};
   const CDN_BASE = String(DEPLOY_CFG.cdnBase || '').replace(/\/+$/, '');
   const API_BASE = String(DEPLOY_CFG.apiBase || '').replace(/\/+$/, '');
+  let liveApiBase = API_BASE;
+  let lastRepoApiRefreshTs = 0;
+
+  async function refreshLiveApiBaseFromRepo(force = false) {
+    if (!/github\.io$/i.test(window.location.hostname || '')) return liveApiBase;
+    const now = Date.now();
+    if (!force && now - lastRepoApiRefreshTs < 8000) return liveApiBase;
+    lastRepoApiRefreshTs = now;
+    try {
+      const resp = await fetch(
+        `https://api.github.com/repos/fangjiaju/dqd-mvp-2026/contents/deploy-config.js?t=${now}`
+      );
+      if (!resp.ok) return liveApiBase;
+      const json = await resp.json();
+      if (json && typeof json.content === 'string') {
+        const decoded = atob(json.content.replace(/\s+/g, ''));
+        const m = decoded.match(/apiBase:\s*'([^']*)'/);
+        if (m && m[1]) {
+          liveApiBase = m[1].trim().replace(/\/+$/, '');
+        }
+      }
+    } catch (_) {}
+    return liveApiBase;
+  }
 
   function resolveAssetUrl(relPath) {
     if (!relPath) return '';
@@ -93,7 +117,7 @@
     ) {
       return apiPath;
     }
-    return `${API_BASE}${apiPath}`;
+    return `${liveApiBase}${apiPath}`;
   }
 
   // 若配置了独立 CDN 域名，自动将页面内静态品牌图与顶部剪影底衬切换至 CDN 地址
@@ -218,6 +242,10 @@
       if (fromQuery && /^\d+$/.test(fromQuery.trim())) {
         return fromQuery.trim();
       }
+      const refMatch = String(document.referrer || '').match(/(?:news\/|article_?id=)(\d{5,12})/i);
+      if (refMatch && refMatch[1]) {
+        return refMatch[1];
+      }
     } catch (e) {
       // ignore
     }
@@ -264,6 +292,15 @@
     );
   }
 
+  // 仅当客户端 JSBridge 已在当前域名实际响应且明确返回未登录时为 true（避免非白名单外部域名跳转文章误弹登录死循环）
+  function isConfirmedAppUnlogged() {
+    return Boolean(
+      window.__dqd_user_bridge_state &&
+        window.__dqd_user_bridge_state.completedOnce &&
+        !state.dqdUser.isLogged
+    );
+  }
+
   function getCurrentVoterKey() {
     if (state.dqdUser.uid) {
       return `dqd:${state.dqdUser.uid}`;
@@ -273,6 +310,9 @@
     }
     if (state.dqdAuth.authorization) {
       return `dqd_auth:${state.dqdAuth.authorization.slice(0, 48)}`;
+    }
+    if (IS_IN_DQD_APP) {
+      return `dqd_app:${PREVIEW_CLIENT_ID}`;
     }
     return `device:${PREVIEW_CLIENT_ID}`;
   }
@@ -354,7 +394,7 @@
       hasNativeDqdContainer()
     ) {
       applyNormalizedDqdUser({ isLogged: false });
-    } else if (!hasNativeDqdContainer() && !DEPLOY_CFG.requireDqdAppLogin) {
+    } else if (!DEPLOY_CFG.requireDqdAppLogin) {
       // 端外真机多账号实测辅助：支持在链接后加 ?test_user=球迷A 模拟不同懂球帝绑定账号在同一台手机连续测试实时跳票
       try {
         const params = new URLSearchParams(window.location.search || '');
@@ -589,7 +629,24 @@
         applyServerVotePayload(json.data);
       }
     } catch (err) {
-      // 静态环境无后端时自动回退本地缓存与运营管理台演示配置
+      // 若隧道刚发生轮换导致 GitHub Pages 静态缓存旧地址失联，自动从 GitHub API 秒拉最新隧道地址重连
+      const prevBase = liveApiBase;
+      const refreshedBase = await refreshLiveApiBaseFromRepo();
+      if (refreshedBase && refreshedBase !== prevBase) {
+        try {
+          const retryResp = await fetch(resolveApiUrl('/api/vote-state'), {
+            method: 'GET',
+            headers: buildVoteApiHeaders()
+          });
+          if (retryResp.ok) {
+            const retryJson = await retryResp.json();
+            if (retryJson && retryJson.code === 0 && retryJson.data) {
+              applyServerVotePayload(retryJson.data);
+              return;
+            }
+          }
+        } catch (_) {}
+      }
       applyLocalAdminFallback();
       renderAll();
       updateCountdown();
@@ -669,7 +726,7 @@
       return;
     }
 
-    const endpoint = cfg.apiEndpoint || '/api/article-comments';
+    const endpoint = resolveApiUrl('/api/article-comments');
     const sep = endpoint.includes('?') ? '&' : '?';
     const url = `${endpoint}${sep}article_id=${encodeURIComponent(aid)}`;
 
@@ -966,7 +1023,7 @@
         userChip.textContent = `✓ 已绑定 ${displayLabel}`;
         userChip.classList.add('is-bound');
         userChip.classList.remove('hidden');
-      } else if (hasNativeDqdContainer() || (!IS_PROD_VIEW && state.env === 'app_guest')) {
+      } else if (isConfirmedAppUnlogged() || (!IS_PROD_VIEW && state.env === 'app_guest')) {
         userChip.textContent = '登录懂球帝账号 ›';
         userChip.classList.add('is-unlogged');
         userChip.classList.remove('hidden');
@@ -1644,8 +1701,8 @@
     }
     if (state.selectedCart.length === 0) return;
 
-    // 1. 真实懂球帝客户端内未登录时直接唤起客户端原生登录协议完成绑定
-    if (hasNativeDqdContainer() && !state.dqdUser.isLogged && !state.dqdAuth.authorization) {
+    // 1. 真实懂球帝客户端内且 JSBridge 明确确认未登录时，唤起客户端原生登录协议完成绑定
+    if (isConfirmedAppUnlogged() && !state.dqdAuth.authorization) {
       triggerNativeDqdLogin(true);
       return;
     }
@@ -1728,34 +1785,39 @@
       }
     }
 
-    // 2. 本地 Python server.py 预览接口兜底
+    // 2. 本地 Python server.py 预览接口兜底（支持隧道轮换 0 延迟自动纠偏重试）
     if (window.location.protocol !== 'file:') {
-      try {
-        const resp = await fetch(resolveApiUrl('/api/vote'), {
-          method: 'POST',
-          headers: buildVoteApiHeaders(),
-          body: JSON.stringify({
-            candidate_ids: submittedIds,
-            dqd_uid: state.dqdUser.uid,
-            dqd_username: state.dqdUser.username
-          })
-        });
-        const json = await resp.json().catch(() => null);
-        if (resp.ok && json && json.code === 0 && json.data) {
-          state.selectedCart = [];
-          applyServerVotePayload(json.data);
-          showToast(`投票成功，已写入票池（+${submittedIds.length}票）`);
-          openPosterModal(state.votedIds.length ? state.votedIds : submittedIds, 'ballot');
-          return;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const resp = await fetch(resolveApiUrl('/api/vote'), {
+            method: 'POST',
+            headers: buildVoteApiHeaders(),
+            body: JSON.stringify({
+              candidate_ids: submittedIds,
+              dqd_uid: state.dqdUser.uid,
+              dqd_username: state.dqdUser.username
+            })
+          });
+          const json = await resp.json().catch(() => null);
+          if (resp.ok && json && json.code === 0 && json.data) {
+            state.selectedCart = [];
+            applyServerVotePayload(json.data);
+            showToast(`投票成功，已写入实时票池（+${submittedIds.length}票）`);
+            openPosterModal(state.votedIds.length ? state.votedIds : submittedIds, 'ballot');
+            return;
+          }
+          if (json && json.message) {
+            if (submitBtn) submitBtn.disabled = false;
+            showToast(json.message);
+            syncVoteStateFromServer();
+            return;
+          }
+          break;
+        } catch (err) {
+          if (attempt === 0) {
+            await refreshLiveApiBaseFromRepo(true);
+          }
         }
-        if (json && json.message) {
-          if (submitBtn) submitBtn.disabled = false;
-          showToast(json.message);
-          syncVoteStateFromServer();
-          return;
-        }
-      } catch (err) {
-        // 若当前尚未填入云库参数且无本地后端，回退浏览器本地演示写入
       }
     }
 
@@ -2946,8 +3008,10 @@
   renderAll();
   updateCountdown();
 
-  // 启动服务端真实票数同步 + 5秒高频实时轮询刷新全网票数（多台手机/电脑同时打开可肉眼看到实时跳票与榜单变阵）
-  syncVoteStateFromServer();
+  // 启动服务端真实票数同步（在 github.io 上先秒拉最新隧道地址规避 10 分钟静态缓存）+ 5秒高频实时轮询
+  refreshLiveApiBaseFromRepo().finally(() => {
+    syncVoteStateFromServer();
+  });
   setInterval(() => {
     if (!document.hidden) {
       syncVoteStateFromServer();
