@@ -102,11 +102,26 @@ window.MVP_DATA = {
     upamecano: { pos: '54% 27%', scale: 2.15 }
   },
 
-  // 🎵 背景音乐列表（已压缩为 112kbps AAC .m4a，总大小由 31MB 降至 10.3MB，兼容 iOS/Android CDN 流式秒开）
+  // 🎵 背景音乐列表（32kbps HE-AAC v2 广播级高压缩音频，单首仅 0.88~1.1MB，配合内存 Blob 全量预缓冲实现弱网 0 卡顿播放）
   bgmPlaylist: [
-    { id: 'bgm-1', title: 'Never Be Alone', src: __cdnUrl('./assets/audio/bgm-1.m4a?v=5.2') },
-    { id: 'bgm-2', title: 'Hero', src: __cdnUrl('./assets/audio/bgm-2.m4a?v=5.2') },
-    { id: 'bgm-3', title: 'When We Were Young', src: __cdnUrl('./assets/audio/bgm-3.m4a?v=5.2') }
+    {
+      id: 'bgm-1',
+      title: 'Never Be Alone',
+      src: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/bgm-1-fast.m4a',
+      fallbackSrc: __cdnUrl('./assets/audio/bgm-1-fast.m4a?v=6.0')
+    },
+    {
+      id: 'bgm-2',
+      title: 'Hero',
+      src: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/bgm-2-fast.m4a',
+      fallbackSrc: __cdnUrl('./assets/audio/bgm-2-fast.m4a?v=6.0')
+    },
+    {
+      id: 'bgm-3',
+      title: 'When We Were Young',
+      src: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/bgm-3-fast.m4a',
+      fallbackSrc: __cdnUrl('./assets/audio/bgm-3-fast.m4a?v=6.0')
+    }
   ],
 
   // 💬 跳转文章评论区实时飘屏配置：

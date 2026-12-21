@@ -456,11 +456,9 @@ body[data-mode="prod"] .dp-dark-header {
   height: 30px;
   padding: 0;
   border-radius: 50%;
-  background: rgba(22, 27, 31, 0.66);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(22, 27, 31, 0.84);
   border: 1px solid rgba(255, 255, 255, 0.26);
-  color: rgba(255, 255, 255, 0.75);
+  color: rgba(255, 255, 255, 0.78);
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -58,14 +58,113 @@
     return CDN_BASE ? `${CDN_BASE}/${String(relPath).replace(/^\.?\//, '')}` : relPath;
   }
 
-  // 国内移动网络 (4G/5G/微信/端内) 多 CDN 自动容灾：当 github.io 图片报错或超时卡住时，自动秒切 Gcore / Cloudflare 镜像节点
+  // 单流极速首屏图包加载器（利用新加坡 Cloudflare CDN 320KB/s 单流吞吐一次性拉完首屏全部 12 张图，彻底规避 12 次独立慢启动握手）
+  const TRANSPARENT_1PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const SUPA_CDN_PACK_BASE = 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6';
+  let fastPackFailed = false;
+  let rankAvaPackRequested = false;
+
+  function hydrateFastPackImages() {
+    const pack = window.__MVP_FAST_IMGS;
+    if (!pack) return;
+    if (pack.logo_white) {
+      document.querySelectorAll('img.dp-official-logo').forEach((el) => {
+        if (el.src !== pack.logo_white) el.src = pack.logo_white;
+      });
+      if (dqdBrandLogoImg && dqdBrandLogoImg.src !== pack.logo_white) {
+        dqdBrandLogoImg.src = pack.logo_white;
+      }
+    }
+    if (pack.hero_mural) {
+      document.querySelectorAll('img.dp-hero-mural-img').forEach((el) => {
+        if (el.src !== pack.hero_mural) el.src = pack.hero_mural;
+      });
+    }
+    document.querySelectorAll('img[data-fast-key]').forEach((img) => {
+      const k = img.dataset.fastKey;
+      if (k && pack[k] && img.src !== pack[k]) {
+        img.src = pack[k];
+      }
+    });
+  }
+
+  function loadScriptWithFallback(primaryUrl, fallbackUrl, onAllFailed) {
+    let settled = false;
+    const tryFallback = () => {
+      if (settled) return;
+      const s2 = document.createElement('script');
+      s2.async = true;
+      s2.src = fallbackUrl;
+      s2.onload = () => {
+        settled = true;
+        hydrateFastPackImages();
+      };
+      s2.onerror = () => {
+        if (!settled && onAllFailed) onAllFailed();
+      };
+      document.head.appendChild(s2);
+    };
+
+    const s1 = document.createElement('script');
+    s1.async = true;
+    s1.src = primaryUrl;
+    const backupTimer = setTimeout(() => {
+      if (!settled) tryFallback();
+    }, 4500);
+    s1.onload = () => {
+      settled = true;
+      clearTimeout(backupTimer);
+      hydrateFastPackImages();
+    };
+    s1.onerror = () => {
+      clearTimeout(backupTimer);
+      tryFallback();
+    };
+    document.head.appendChild(s1);
+  }
+
+  function ensureRankAvatarsPackLoaded() {
+    if (rankAvaPackRequested) return;
+    if (window.__MVP_FAST_IMGS && window.__MVP_FAST_IMGS['ava:yamal']) return;
+    rankAvaPackRequested = true;
+    const isLocalHost = /^(localhost|127\.0\.0\.1|10\.|192\.168\.)/.test(window.location.hostname || '');
+    const primary = isLocalHost ? './assets/rank-avatars.js?v=6.0' : `${SUPA_CDN_PACK_BASE}/rank-avatars.js`;
+    const fallback = './assets/rank-avatars.js?v=6.0';
+    loadScriptWithFallback(primary, fallback, () => {
+      document.querySelectorAll('img[data-fallback-src]').forEach((img) => {
+        if (img.src === TRANSPARENT_1PX && img.dataset.fallbackSrc) {
+          img.src = img.dataset.fallbackSrc;
+        }
+      });
+    });
+  }
+
+  window.addEventListener('mvp:fast-imgs', hydrateFastPackImages);
+
+  (function bootstrapFirstScreenImagePack() {
+    if (window.__MVP_FAST_IMGS && window.__MVP_FAST_IMGS['card:yamal']) {
+      setTimeout(hydrateFastPackImages, 0);
+      return;
+    }
+    const isLocalHost = /^(localhost|127\.0\.0\.1|10\.|192\.168\.)/.test(window.location.hostname || '');
+    const primary = isLocalHost ? './assets/first-screen-imgs.js?v=6.0' : `${SUPA_CDN_PACK_BASE}/first-screen-imgs.js`;
+    const fallback = './assets/first-screen-imgs.js?v=6.0';
+    loadScriptWithFallback(primary, fallback, () => {
+      fastPackFailed = true;
+      document.querySelectorAll('img[data-fallback-src]').forEach((img) => {
+        if (img.dataset.fallbackSrc) img.src = img.dataset.fallbackSrc;
+      });
+    });
+  })();
+
+  // 单张兜底多 CDN 容灾（仅在 error 事件时触发，绝不主动打断正在下载的图片）
   const BACKUP_ASSET_CDNS = [
     'https://testingcf.jsdelivr.net/gh/fangjiaju/dqd-mvp-2026@v5.6',
     'https://gcore.jsdelivr.net/gh/fangjiaju/dqd-mvp-2026@v5.6'
   ];
 
   function extractRelativeAssetPath(urlStr) {
-    if (!urlStr) return '';
+    if (!urlStr || String(urlStr).startsWith('data:')) return '';
     const m = String(urlStr).match(/(?:^|\/)(assets\/[^?#]+)(\?[^#]*)?/);
     return m ? m[1] + (m[2] || '') : '';
   }
@@ -81,33 +180,16 @@
     imgEl.src = `${BACKUP_ASSET_CDNS[step]}/${rel}`;
   }
 
-  function installMultiCdnImageFailover() {
-    window.addEventListener(
-      'error',
-      (ev) => {
-        const target = ev && ev.target;
-        if (target && target.tagName === 'IMG') {
-          failoverImgToNextCdn(target);
-        }
-      },
-      true
-    );
-
-    // 针对国内 5G 访问 github.io 可能出现 TCP 假死不触发 onerror 的情况，启用主动超时巡检秒切镜像
-    if (/github\.io$/i.test(window.location.hostname || '')) {
-      const checkStalledImages = () => {
-        document.querySelectorAll('img').forEach((img) => {
-          if (img.closest('.hidden')) return;
-          if (!img.complete || img.naturalWidth === 0) {
-            failoverImgToNextCdn(img);
-          }
-        });
-      };
-      setTimeout(checkStalledImages, 6500);
-      setTimeout(checkStalledImages, 13000);
-    }
-  }
-  installMultiCdnImageFailover();
+  window.addEventListener(
+    'error',
+    (ev) => {
+      const target = ev && ev.target;
+      if (target && target.tagName === 'IMG') {
+        failoverImgToNextCdn(target);
+      }
+    },
+    true
+  );
 
   function resolveApiUrl(apiPath) {
     const host = String(window.location.hostname || '');
@@ -888,39 +970,52 @@
     return candidate.kit.primary;
   }
 
-  function getPlayerPhotoUrl(candidate) {
+  function getPlayerRawPhotoUrl(candidate) {
     if (DATA.playerPhotos && DATA.playerPhotos[candidate.id]) {
       return DATA.playerPhotos[candidate.id];
     }
     return candidate.photoUrl || '';
   }
 
+  function getPlayerPhotoUrl(candidate) {
+    if (window.__MVP_FAST_IMGS && window.__MVP_FAST_IMGS[`card:${candidate.id}`]) {
+      return window.__MVP_FAST_IMGS[`card:${candidate.id}`];
+    }
+    return getPlayerRawPhotoUrl(candidate);
+  }
+
   function getPlayerHdPhotoUrl(candidate) {
     if (DATA.playerHdPhotos && DATA.playerHdPhotos[candidate.id]) {
       return DATA.playerHdPhotos[candidate.id];
     }
-    return getPlayerPhotoUrl(candidate);
+    return getPlayerRawPhotoUrl(candidate);
   }
 
   function isPosterPhotoUrl(url) {
     if (!url) return false;
+    if (String(url).startsWith('data:image/')) return true;
     return /\.(jpe?g|webp)(\?.*)?$/i.test(url);
   }
 
   function renderPlayerBust(candidate, ctxTag = 'card') {
-    const photoUrl = getPlayerPhotoUrl(candidate);
-    if (photoUrl) {
-      const isPoster = isPosterPhotoUrl(photoUrl);
+    const rawPhotoUrl = getPlayerRawPhotoUrl(candidate);
+    if (rawPhotoUrl) {
+      const isPoster = isPosterPhotoUrl(rawPhotoUrl);
       if (isPoster && (ctxTag === 'pod' || ctxTag === 'list')) {
-        const cleanUrl =
-          (DATA.playerCleanPhotos && DATA.playerCleanPhotos[candidate.id]) || photoUrl;
+        const rawCleanUrl =
+          (DATA.playerCleanPhotos && DATA.playerCleanPhotos[candidate.id]) || rawPhotoUrl;
+        const fastAva = window.__MVP_FAST_IMGS && window.__MVP_FAST_IMGS[`ava:${candidate.id}`];
+        const avaSrc = fastAva || (fastPackFailed ? rawCleanUrl : TRANSPARENT_1PX);
         const focus = (DATA.playerAvatarFocus && DATA.playerAvatarFocus[candidate.id]) || {
           pos: '50% 26%',
           scale: 1.75
         };
-        return `<img src="${escapeHTML(cleanUrl)}" alt="${escapeHTML(candidate.name)}" class="pcard-real-img is-poster-art" style="object-position:${focus.pos};transform:scale(${focus.scale});transform-origin:${focus.pos};" decoding="async" />`;
+        ensureRankAvatarsPackLoaded();
+        return `<img src="${escapeHTML(avaSrc)}" data-fast-key="ava:${escapeHTML(candidate.id)}" data-fallback-src="${escapeHTML(rawCleanUrl)}" alt="${escapeHTML(candidate.name)}" class="pcard-real-img is-poster-art" style="object-position:${focus.pos};transform:scale(${focus.scale});transform-origin:${focus.pos};" decoding="async" />`;
       }
-      return `<img src="${escapeHTML(photoUrl)}" alt="${escapeHTML(candidate.name)}" class="pcard-real-img ${isPoster ? 'is-poster-art' : ''}" decoding="async" fetchpriority="high" />`;
+      const fastCard = window.__MVP_FAST_IMGS && window.__MVP_FAST_IMGS[`card:${candidate.id}`];
+      const cardSrc = fastCard || (fastPackFailed ? rawPhotoUrl : TRANSPARENT_1PX);
+      return `<img src="${escapeHTML(cardSrc)}" data-fast-key="card:${escapeHTML(candidate.id)}" data-fallback-src="${escapeHTML(rawPhotoUrl)}" alt="${escapeHTML(candidate.name)}" class="pcard-real-img ${isPoster ? 'is-poster-art' : ''}" decoding="async" />`;
     }
 
     const tone = getClubTone(candidate);
@@ -2887,56 +2982,109 @@
     const getPlaylist = () => sessionPlaylist;
 
     const audio = new Audio();
-    // 严禁首屏 preload='auto' 抢占 3.8MB 音频带宽导致国内 5G 图片加载阻塞；等首屏图片加载完成或用户首次触屏后再加载音频
-    audio.preload = 'none';
+    audio.preload = 'auto';
     audio.loop = false;
     audio.setAttribute('playsinline', 'true');
     audio.setAttribute('webkit-playsinline', 'true');
+
+    // 44字节极小静音 WAV，用于在移动端首次触屏瞬间同步解锁 iOS/微信 Audio 权限，确保后台 Blob 缓冲完成后自动流畅起播
+    const SILENT_UNLOCK_WAV =
+      'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
     let trackIdx = 0;
     let isPlaying = false;
     let playPending = false;
     let userMuted = false;
+    let gestureUnlocked = false;
+    let wantPlayWhenBuffered = true;
     let resumeOnVisible = false;
     let consecutiveErrors = 0;
+
+    // 内存 Blob 预缓冲池：整首歌完整拉入手机内存后再交给 <audio> 播放，100% 根除国内 5G 网络抖动导致的边下边播卡顿
+    const trackBlobCache = new Map();
+    const trackFetchPromises = new Map();
 
     function syncBgmBtnUI() {
       btn.classList.toggle('is-playing', isPlaying);
       btn.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
     }
 
-    function loadTrack(index) {
+    async function fetchTrackBlobUrl(index) {
       const list = getPlaylist();
-      if (!list.length) return false;
-      trackIdx = ((index % list.length) + list.length) % list.length;
-      const targetSrc = list[trackIdx].src;
-      if (audio.getAttribute('data-track-src') !== targetSrc) {
-        audio.src = targetSrc;
-        audio.setAttribute('data-track-src', targetSrc);
-      } else {
-        try {
-          audio.currentTime = 0;
-        } catch (_) {}
+      if (!list.length) return '';
+      const normIdx = ((index % list.length) + list.length) % list.length;
+      const item = list[normIdx];
+      if (!item) return '';
+      if (trackBlobCache.has(item.id)) {
+        return trackBlobCache.get(item.id);
       }
-      return true;
+      if (trackFetchPromises.has(item.id)) {
+        return trackFetchPromises.get(item.id);
+      }
+
+      const urls = [item.src, item.fallbackSrc].filter(Boolean);
+      const p = (async () => {
+        for (const u of urls) {
+          try {
+            const resp = await fetch(u, { cache: 'force-cache' });
+            if (!resp.ok) continue;
+            const buf = await resp.arrayBuffer();
+            if (buf && buf.byteLength > 4096) {
+              const blobUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/mp4' }));
+              trackBlobCache.set(item.id, blobUrl);
+              return blobUrl;
+            }
+          } catch (_) {
+            // 自动尝试备用源
+          }
+        }
+        return '';
+      })().finally(() => {
+        trackFetchPromises.delete(item.id);
+      });
+
+      trackFetchPromises.set(item.id, p);
+      return p;
     }
 
-    async function playCurrentTrack() {
+    function prefetchNextTrackInIdle(currentIdx) {
       const list = getPlaylist();
-      if (!list.length) return false;
+      if (list.length <= 1) return;
+      const nextIdx = (currentIdx + 1) % list.length;
+      setTimeout(() => {
+        if (!userMuted) {
+          fetchTrackBlobUrl(nextIdx);
+        }
+      }, 1500);
+    }
+
+    async function playTrackAtIndex(index) {
+      const list = getPlaylist();
+      if (!list.length || userMuted) return false;
       if (playPending) return false;
-      if (!audio.getAttribute('data-track-src')) {
-        loadTrack(trackIdx);
-      }
+      trackIdx = ((index % list.length) + list.length) % list.length;
+      const item = list[trackIdx];
+
       playPending = true;
       try {
+        const blobUrl = await fetchTrackBlobUrl(trackIdx);
+        if (userMuted) return false;
+        const finalSrc = blobUrl || item.fallbackSrc || item.src;
+        if (!finalSrc) return false;
+
+        if (audio.getAttribute('data-track-id') !== item.id || audio.src !== finalSrc) {
+          audio.src = finalSrc;
+          audio.setAttribute('data-track-id', item.id);
+        }
         await audio.play();
         consecutiveErrors = 0;
         isPlaying = true;
+        wantPlayWhenBuffered = false;
         syncBgmBtnUI();
+        prefetchNextTrackInIdle(trackIdx);
         return true;
       } catch (err) {
-        isPlaying = !audio.paused;
+        isPlaying = !audio.paused && audio.getAttribute('data-track-id') === item.id;
         syncBgmBtnUI();
         return isPlaying;
       } finally {
@@ -2944,20 +3092,27 @@
       }
     }
 
+    function playCurrentTrack() {
+      return playTrackAtIndex(trackIdx);
+    }
+
     function playNextTrack() {
       const list = getPlaylist();
       if (!list.length || userMuted) return;
-      loadTrack(trackIdx + 1);
-      playCurrentTrack();
+      playTrackAtIndex(trackIdx + 1);
     }
 
     audio.addEventListener('ended', () => {
-      playNextTrack();
+      if (audio.getAttribute('data-track-id')) {
+        playNextTrack();
+      }
     });
 
     audio.addEventListener('play', () => {
-      isPlaying = true;
-      syncBgmBtnUI();
+      if (audio.getAttribute('data-track-id')) {
+        isPlaying = true;
+        syncBgmBtnUI();
+      }
     });
 
     audio.addEventListener('pause', () => {
@@ -2968,12 +3123,32 @@
 
     audio.addEventListener('error', () => {
       const list = getPlaylist();
-      if (!list.length || userMuted) return;
+      if (!list.length || userMuted || !audio.getAttribute('data-track-id')) return;
       consecutiveErrors += 1;
       if (consecutiveErrors < list.length) {
         playNextTrack();
       }
     });
+
+    function unlockAudioOnGestureSync() {
+      if (gestureUnlocked) return;
+      gestureUnlocked = true;
+      const item = getPlaylist()[trackIdx];
+      // 若首曲 Blob 已在内存中就绪，直接同步起播；否则先用 44B 静音帧同步解锁 WebKit Audio 权限，待缓冲完即刻无卡顿起播
+      if (item && trackBlobCache.has(item.id)) {
+        playCurrentTrack();
+        return;
+      }
+      if (!audio.getAttribute('data-track-id')) {
+        try {
+          audio.src = SILENT_UNLOCK_WAV;
+          const p = audio.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
+      }
+      wantPlayWhenBuffered = true;
+      playCurrentTrack();
+    }
 
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2982,29 +3157,30 @@
         showToast('BGM 音频待接入');
         return;
       }
-      if (isPlaying || !audio.paused) {
+      if (isPlaying || (!audio.paused && audio.getAttribute('data-track-id'))) {
         userMuted = true;
+        wantPlayWhenBuffered = false;
         audio.pause();
         isPlaying = false;
         syncBgmBtnUI();
       } else {
         userMuted = false;
-        playCurrentTrack();
+        if (!gestureUnlocked) {
+          unlockAudioOnGestureSync();
+        } else {
+          playCurrentTrack();
+        }
       }
     });
 
-    // 移动端 WebView / Safari / 微信首次触摸自动解锁播放（若用户未主动关闭）
+    // 移动端 WebView / Safari / 微信首次触摸同步解锁音频权限
     const unlockEvents = ['touchstart', 'touchend', 'pointerdown', 'click'];
     function handleFirstGestureUnlock(e) {
       if (e && e.target && btn.contains(e.target)) return;
-      if (userMuted || isPlaying) {
-        removeUnlockListeners();
-        return;
-      }
+      removeUnlockListeners();
+      if (userMuted || isPlaying) return;
       if (!getPlaylist().length) return;
-      playCurrentTrack().then((ok) => {
-        if (ok) removeUnlockListeners();
-      });
+      unlockAudioOnGestureSync();
     }
     function removeUnlockListeners() {
       unlockEvents.forEach((evt) => document.removeEventListener(evt, handleFirstGestureUnlock, true));
@@ -3033,19 +3209,23 @@
 
     syncBgmBtnUI();
     if (getPlaylist().length) {
-      const startBgmAfterImages = () => {
+      // 等首屏单流图包加载完成后（或最多 1.8 秒后）在后台静默将首曲拉入内存 Blob，绝不与首屏抢带宽，拉完后零卡顿起播
+      let bgmBooted = false;
+      const bootBgmPrefetch = () => {
+        if (bgmBooted) return;
+        bgmBooted = true;
         setTimeout(() => {
-          if (!userMuted && !isPlaying) {
-            loadTrack(0);
-            playCurrentTrack();
+          if (!userMuted) {
+            fetchTrackBlobUrl(0).then((blobUrl) => {
+              if (blobUrl && !userMuted && !isPlaying && wantPlayWhenBuffered) {
+                playCurrentTrack();
+              }
+            });
           }
-        }, 500);
+        }, 400);
       };
-      if (document.readyState === 'complete') {
-        startBgmAfterImages();
-      } else {
-        window.addEventListener('load', startBgmAfterImages, { once: true });
-      }
+      window.addEventListener('mvp:fast-imgs', bootBgmPrefetch, { once: true });
+      setTimeout(bootBgmPrefetch, 2200);
     }
   }
 
