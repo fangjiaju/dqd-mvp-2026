@@ -659,13 +659,35 @@
   /* ==================== 跳转文章评论区抓取与实时飘屏解析 ==================== */
   function normalizeFetchedComments(payload) {
     if (!payload) return [];
+    // 优先兼容 24 小时云函数 (article-comments) 已关联好昵称的 comments 数组
+    if (Array.isArray(payload.comments)) {
+      return payload.comments
+        .filter((c) => c && typeof c.text === 'string' && c.text.trim() !== '')
+        .map((c, idx) => ({
+          id: String(c.id || `cloud_cmt_${idx}`),
+          user: String(c.user || '').trim(),
+          text: String(c.text).trim(),
+          up: Math.max(0, Number(c.up || 0) || 0)
+        }));
+    }
+
     const root = payload.data != null ? payload.data : payload;
     let rawList = [];
+    const userMap = new Map();
 
     if (Array.isArray(root)) {
       rawList = root;
     } else if (typeof root === 'object') {
-      // 兼容 comment-list-getByArticleId (同APP接口：含热门评论 recommend_list + 最新评论 comment_list/list) 与 comment-channel-list (data.list)
+      if (Array.isArray(root.user_list)) {
+        root.user_list.forEach((u) => {
+          const uid = String((u && u.id) || '').trim();
+          const uname = String((u && (u.username || u.name)) || '').trim();
+          if (uid && uname && uid !== '99999999') {
+            userMap.set(uid, uname);
+          }
+        });
+      }
+      // 兼容 comment-list-getByArticleId (含热门评论 recommend_list + 最新评论 comment_list/list)
       const hotPart = Array.isArray(root.recommend_list)
         ? root.recommend_list
         : Array.isArray(root.hot_list)
@@ -688,7 +710,6 @@
 
     rawList.forEach((item, idx) => {
       if (!item) return;
-      // 过滤仅自己可见 (attributes === 1) 或空评论
       if (item.attributes != null && Number(item.attributes) !== 0) return;
       const text = String(item.content || item.text || '')
         .replace(/<[^>]+>/g, '')
@@ -700,11 +721,13 @@
       if (seenIds.has(id)) return;
       seenIds.add(id);
 
+      const uid = String(item.user_id || '').trim();
       const user =
         (item.user && (item.user.username || item.user.name)) ||
         item.username ||
         item.user_name ||
         item.author ||
+        userMap.get(uid) ||
         '';
       const up = Number(item.up || item.up_total || item.praise || item.likes || 0);
 
@@ -719,42 +742,67 @@
     return cleaned;
   }
 
-  async function fetchJumpArticleComments() {
-    const syncBadge = document.getElementById('danmakuSyncBadge');
-    const cfg = DATA.articleCommentConfig || {};
-    const aid = state.articleId;
+  let commentFetchInFlight = false;
 
-    if (!aid) {
-      if (syncBadge) syncBadge.textContent = '同步跳转文章评论区';
+  async function fetchJumpArticleComments() {
+    if (commentFetchInFlight) return;
+    const syncBadge = document.getElementById('danmakuSyncBadge');
+    const supaUrl = String((DEPLOY_CFG && DEPLOY_CFG.supabaseUrl) || '').trim().replace(/\/+$/, '');
+    const aid = String(state.articleId || '').trim();
+
+    let url = '';
+    if (supaUrl) {
+      // 直连 24 小时云函数抓取懂球帝文章评论（若已配置 articleId 精准抓取；未填时亦自动探测头条跳转贴）
+      const qs = aid
+        ? `article_id=${encodeURIComponent(aid)}`
+        : 'hint=dqd-mvp-2026';
+      url = `${supaUrl}/functions/v1/article-comments?${qs}`;
+    } else if (aid) {
+      const endpoint = resolveApiUrl('/api/article-comments');
+      const sep = endpoint.includes('?') ? '&' : '?';
+      url = `${endpoint}${sep}article_id=${encodeURIComponent(aid)}`;
+    } else {
+      if (syncBadge) syncBadge.textContent = '同步主贴评论区';
       return;
     }
 
-    const endpoint = resolveApiUrl('/api/article-comments');
-    const sep = endpoint.includes('?') ? '&' : '?';
-    const url = `${endpoint}${sep}article_id=${encodeURIComponent(aid)}`;
-
+    commentFetchInFlight = true;
     try {
       const resp = await fetch(url, {
         method: 'GET',
-        headers: {
-          Accept: 'application/json'
-        }
+        headers: { Accept: 'application/json' }
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const json = await resp.json();
+
+      // 若云函数自动识别到了刚发布的跳转文章 ID，自动回填绑定以打通【去评论上墙】
+      if (!state.articleId && json && json.article_id && /^\d+$/.test(String(json.article_id))) {
+        state.articleId = String(json.article_id);
+      }
+
       const parsed = normalizeFetchedComments(json);
+      const presetList = Array.isArray(DATA.initialDanmaku) ? DATA.initialDanmaku : [];
+
       if (parsed.length > 0) {
-        state.danmaku = parsed;
+        // 一旦文章评论区有真实用户评论，立即将真实评论排在最前抓入飘屏，并保留原有热评垫底使三轨饱满不断流
+        const realTextSet = new Set(parsed.map((c) => `${c.user}|${c.text}`));
+        const keptPresets = presetList.filter((p) => !realTextSet.has(`${p.user}|${p.text}`));
+        state.danmaku = [...parsed, ...keptPresets];
         state.danmakuLiveSynced = true;
         if (syncBadge) syncBadge.textContent = `实时同步 ${parsed.length} 条评论`;
         renderDanmaku();
-      } else if (syncBadge) {
-        syncBadge.textContent = `已绑定文章 #${aid}`;
+      } else {
+        // 评论区暂未产生新评论时保留默认飘屏
+        state.danmaku = JSON.parse(JSON.stringify(presetList));
+        if (syncBadge) {
+          syncBadge.textContent = state.articleId ? '同步主贴评论区' : '同步主贴评论区';
+        }
+        renderDanmaku();
       }
-    } catch (err) {
-      if (syncBadge) {
-        syncBadge.textContent = `文章 #${aid} 待接入服务端代理`;
-      }
+    } catch (_) {
+      // 网络瞬时波动时静默保持当前飘屏流畅滚动
+    } finally {
+      commentFetchInFlight = false;
     }
   }
 
@@ -1195,18 +1243,24 @@
   }
 
   /* ==================== 渲染：模块2【四维总榜】(顶部跳转文章评论飘屏 + 40/25/25/10 四维排行) ==================== */
+  let lastRenderedDanmakuSig = '';
+
   function renderDanmaku() {
     const viewport = document.getElementById('danmakuViewport');
     if (!viewport) return;
-
-    viewport.classList.toggle('is-paused', state.danmakuPaused);
-    const pauseBtn = document.getElementById('btnToggleDanmaku');
-    if (pauseBtn) pauseBtn.textContent = state.danmakuPaused ? '播放' : '暂停';
 
     const sourceList =
       state.danmaku && state.danmaku.length > 0
         ? state.danmaku
         : [{ id: 'empty_1', user: '', text: '跳转文章评论区火热讨论中，快去留言为球星拉票！', up: 0 }];
+
+    // 仅在抓到新评论或列表实际变化时更新飘屏 DOM，避免定时轮询打断正在平滑滚动的弹幕动画
+    const dmSig = sourceList.map((d) => `${d.id}:${d.up}:${d.text}`).join('|');
+    if (viewport.dataset.dmSig === dmSig && dmSig === lastRenderedDanmakuSig && viewport.children.length > 0) {
+      return;
+    }
+    lastRenderedDanmakuSig = dmSig;
+    viewport.dataset.dmSig = dmSig;
 
     // 确保每条轨道都有足够气泡循环无缝滚动
     const padded = [...sourceList];
@@ -2756,15 +2810,6 @@
     document.getElementById('btnOpenRules').addEventListener('click', openRulesModal);
     document.getElementById('btnTopShare').addEventListener('click', openDefaultPoster);
     document.getElementById('btnSubmitBallot').addEventListener('click', handleBallotSubmitClick);
-
-    document.getElementById('btnToggleDanmaku').addEventListener('click', () => {
-      state.danmakuPaused = !state.danmakuPaused;
-      const vp = document.getElementById('danmakuViewport');
-      const btn = document.getElementById('btnToggleDanmaku');
-      if (vp) vp.classList.toggle('is-paused', state.danmakuPaused);
-      if (btn) btn.textContent = state.danmakuPaused ? '播放' : '暂停';
-    });
-
     document.getElementById('btnGoArticleComment').addEventListener('click', handleJumpToArticleComments);
 
     document.getElementById('positionFilters').addEventListener('click', (e) => {
@@ -3021,10 +3066,11 @@
     }
   }, 5000);
 
-  // 自动抓取绑定的跳转文章评论区内容并定时轮询刷新
+  // 自动抓取绑定的跳转文章评论区内容，并每 8 秒持续检测新评论（无论初始带入还是后台动态绑定 articleId 均实时生效）
   fetchJumpArticleComments();
-  const pollMs = (DATA.articleCommentConfig && DATA.articleCommentConfig.pollIntervalMs) || 30000;
-  if (state.articleId && pollMs >= 10000) {
-    setInterval(fetchJumpArticleComments, pollMs);
-  }
+  setInterval(() => {
+    if (!document.hidden) {
+      fetchJumpArticleComments();
+    }
+  }, 8000);
 })();
