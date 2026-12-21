@@ -13,8 +13,22 @@ const __cdnUrl = (relPath) =>
   __MVP_CDN_BASE__ ? `${__MVP_CDN_BASE__}/${String(relPath).replace(/^\.?\//, '')}` : relPath;
 
 window.MVP_DATA = {
-  // 📸 真实球员海报配置（10位候选人全量 819×1024 竖版 4:5 官方球星卡海报，框内正上方中央已内嵌懂球帝官方Logo）
+  // 📸 移动端首屏极速视网膜轻量卡面（360×450 @2x，单张仅 ~48KB，首屏10张秒开）
   playerPhotos: {
+    yamal: __cdnUrl('./assets/players_sm/yamal.jpg?v=5.6'),
+    kane: __cdnUrl('./assets/players_sm/kane.jpg?v=5.6'),
+    rodri: __cdnUrl('./assets/players_sm/rodri.jpg?v=5.6'),
+    messi: __cdnUrl('./assets/players_sm/messi.jpg?v=5.6'),
+    haaland: __cdnUrl('./assets/players_sm/haaland.jpg?v=5.6'),
+    bellingham: __cdnUrl('./assets/players_sm/bellingham.jpg?v=5.6'),
+    dembele: __cdnUrl('./assets/players_sm/dembele.jpg?v=5.6'),
+    olise: __cdnUrl('./assets/players_sm/olise.jpg?v=5.6'),
+    rice: __cdnUrl('./assets/players_sm/rice.jpg?v=5.6'),
+    upamecano: __cdnUrl('./assets/players_sm/upamecano.jpg?v=5.6')
+  },
+
+  // 🖼️ 点击球星卡弹窗查看与长按保存专用的 819×1024 原版超清大图（按需点开才加载，不占首屏带宽）
+  playerHdPhotos: {
     yamal: __cdnUrl('./assets/players/yamal.jpg?v=4.0'),
     kane: __cdnUrl('./assets/players/kane.jpg?v=4.0'),
     rodri: __cdnUrl('./assets/players/rodri.jpg?v=4.0'),
@@ -27,51 +41,51 @@ window.MVP_DATA = {
     upamecano: __cdnUrl('./assets/players/upamecano.jpg?v=4.0')
   },
 
-  // 圆形小头像无Logo原图（专供排行榜圆形面部特写裁切，避免放大聚焦时切入顶部Logo边缘）
+  // 圆形小头像无Logo轻量图（220×275 @3x，单张仅 ~22KB，专供排行榜圆形面部特写裁切）
   playerCleanPhotos: {
-    yamal: __cdnUrl('./assets/players_orig/yamal.jpg?v=4.0'),
-    kane: __cdnUrl('./assets/players_orig/kane.jpg?v=4.0'),
-    rodri: __cdnUrl('./assets/players_orig/rodri.jpg?v=4.0'),
-    messi: __cdnUrl('./assets/players_orig/messi.jpg?v=4.0'),
-    haaland: __cdnUrl('./assets/players_orig/haaland.jpg?v=4.0'),
-    bellingham: __cdnUrl('./assets/players_orig/bellingham.jpg?v=4.0'),
-    dembele: __cdnUrl('./assets/players_orig/dembele.jpg?v=4.0'),
-    olise: __cdnUrl('./assets/players_orig/olise.jpg?v=4.0'),
-    rice: __cdnUrl('./assets/players_orig/rice.jpg?v=4.0'),
-    upamecano: __cdnUrl('./assets/players_orig/upamecano.jpg?v=4.0')
+    yamal: __cdnUrl('./assets/players_orig_sm/yamal.jpg?v=5.6'),
+    kane: __cdnUrl('./assets/players_orig_sm/kane.jpg?v=5.6'),
+    rodri: __cdnUrl('./assets/players_orig_sm/rodri.jpg?v=5.6'),
+    messi: __cdnUrl('./assets/players_orig_sm/messi.jpg?v=5.6'),
+    haaland: __cdnUrl('./assets/players_orig_sm/haaland.jpg?v=5.6'),
+    bellingham: __cdnUrl('./assets/players_orig_sm/bellingham.jpg?v=5.6'),
+    dembele: __cdnUrl('./assets/players_orig_sm/dembele.jpg?v=5.6'),
+    olise: __cdnUrl('./assets/players_orig_sm/olise.jpg?v=5.6'),
+    rice: __cdnUrl('./assets/players_orig_sm/rice.jpg?v=5.6'),
+    upamecano: __cdnUrl('./assets/players_orig_sm/upamecano.jpg?v=5.6')
   },
 
-  // 🏆 荣誉奖杯透明高清图映射表（源自 /Users/demo/Desktop/荣誉 文件夹 + 世界杯奖杯图，无对应奖杯图的荣誉留空）
+  // 🏆 荣誉奖杯透明轻量高清图映射表（96×96 @3.5x，单张仅 ~6KB，点开弹窗秒出）
   trophyIcons: {
-    '世界杯冠军': __cdnUrl('./assets/trophies/world_cup.png?v=3.9'),
-    '德甲冠军': __cdnUrl('./assets/trophies/bundesliga.png?v=3.9'),
-    '德国杯冠军': __cdnUrl('./assets/trophies/dfb_pokal.png?v=3.9'),
-    '德国超级杯冠军': __cdnUrl('./assets/trophies/dfl_supercup.png?v=3.9'),
-    '英超冠军': __cdnUrl('./assets/trophies/epl.png?v=3.9'),
-    '社区盾杯冠军': __cdnUrl('./assets/trophies/community_shield.png?v=3.9'),
-    '英格兰足总杯冠军': __cdnUrl('./assets/trophies/fa_cup.png?v=3.9'),
-    '英联杯冠军': __cdnUrl('./assets/trophies/efl_cup.png?v=3.9'),
-    '西甲冠军': __cdnUrl('./assets/trophies/laliga.png?v=3.9'),
-    '国王杯冠军': __cdnUrl('./assets/trophies/copa_del_rey.png?v=3.9'),
-    '西班牙超级杯冠军': __cdnUrl('./assets/trophies/esp_supercup.png?v=3.9'),
-    '法甲冠军': __cdnUrl('./assets/trophies/ligue1.png?v=3.9'),
-    '法国超级杯冠军（1月）': __cdnUrl('./assets/trophies/fra_supercup.png?v=3.9'),
-    '法国超级杯冠军': __cdnUrl('./assets/trophies/fra_supercup.png?v=3.9'),
-    '意甲冠军': __cdnUrl('./assets/trophies/serie_a.png?v=3.9'),
-    '意大利杯冠军': __cdnUrl('./assets/trophies/coppa_italia.png?v=3.9'),
-    '意大利超级杯冠军': __cdnUrl('./assets/trophies/ita_supercup.png?v=3.9'),
-    '欧冠冠军': __cdnUrl('./assets/trophies/ucl.png?v=3.9'),
-    '欧联冠军': __cdnUrl('./assets/trophies/uel.png?v=3.9'),
-    '欧协联冠军': __cdnUrl('./assets/trophies/uecl.png?v=3.9'),
-    '欧洲超级杯冠军': __cdnUrl('./assets/trophies/uefa_supercup.png?v=3.9'),
-    '欧国联冠军': __cdnUrl('./assets/trophies/nations_league.png?v=3.9'),
-    '世俱杯冠军': __cdnUrl('./assets/trophies/club_world_cup.png?v=3.9'),
-    '2026年金球奖': __cdnUrl('./assets/trophies/ballon_dor.png?v=3.9'),
-    '金球奖': __cdnUrl('./assets/trophies/ballon_dor.png?v=3.9'),
-    '盖德-穆勒奖（年度最佳前锋）': __cdnUrl('./assets/trophies/gerd_muller.png?v=3.9'),
-    '盖德-穆勒奖': __cdnUrl('./assets/trophies/gerd_muller.png?v=3.9'),
-    '欧足联年度最佳球员': __cdnUrl('./assets/trophies/uefa_best_player.png?v=3.9'),
-    '非洲足球先生': __cdnUrl('./assets/trophies/african_poty.png?v=3.9')
+    '世界杯冠军': __cdnUrl('./assets/trophies_sm/world_cup.png?v=5.6'),
+    '德甲冠军': __cdnUrl('./assets/trophies_sm/bundesliga.png?v=5.6'),
+    '德国杯冠军': __cdnUrl('./assets/trophies_sm/dfb_pokal.png?v=5.6'),
+    '德国超级杯冠军': __cdnUrl('./assets/trophies_sm/dfl_supercup.png?v=5.6'),
+    '英超冠军': __cdnUrl('./assets/trophies_sm/epl.png?v=5.6'),
+    '社区盾杯冠军': __cdnUrl('./assets/trophies_sm/community_shield.png?v=5.6'),
+    '英格兰足总杯冠军': __cdnUrl('./assets/trophies_sm/fa_cup.png?v=5.6'),
+    '英联杯冠军': __cdnUrl('./assets/trophies_sm/efl_cup.png?v=5.6'),
+    '西甲冠军': __cdnUrl('./assets/trophies_sm/laliga.png?v=5.6'),
+    '国王杯冠军': __cdnUrl('./assets/trophies_sm/copa_del_rey.png?v=5.6'),
+    '西班牙超级杯冠军': __cdnUrl('./assets/trophies_sm/esp_supercup.png?v=5.6'),
+    '法甲冠军': __cdnUrl('./assets/trophies_sm/ligue1.png?v=5.6'),
+    '法国超级杯冠军（1月）': __cdnUrl('./assets/trophies_sm/fra_supercup.png?v=5.6'),
+    '法国超级杯冠军': __cdnUrl('./assets/trophies_sm/fra_supercup.png?v=5.6'),
+    '意甲冠军': __cdnUrl('./assets/trophies_sm/serie_a.png?v=5.6'),
+    '意大利杯冠军': __cdnUrl('./assets/trophies_sm/coppa_italia.png?v=5.6'),
+    '意大利超级杯冠军': __cdnUrl('./assets/trophies_sm/ita_supercup.png?v=5.6'),
+    '欧冠冠军': __cdnUrl('./assets/trophies_sm/ucl.png?v=5.6'),
+    '欧联冠军': __cdnUrl('./assets/trophies_sm/uel.png?v=5.6'),
+    '欧协联冠军': __cdnUrl('./assets/trophies_sm/uecl.png?v=5.6'),
+    '欧洲超级杯冠军': __cdnUrl('./assets/trophies_sm/uefa_supercup.png?v=5.6'),
+    '欧国联冠军': __cdnUrl('./assets/trophies_sm/nations_league.png?v=5.6'),
+    '世俱杯冠军': __cdnUrl('./assets/trophies_sm/club_world_cup.png?v=5.6'),
+    '2026年金球奖': __cdnUrl('./assets/trophies_sm/ballon_dor.png?v=5.6'),
+    '金球奖': __cdnUrl('./assets/trophies_sm/ballon_dor.png?v=5.6'),
+    '盖德-穆勒奖（年度最佳前锋）': __cdnUrl('./assets/trophies_sm/gerd_muller.png?v=5.6'),
+    '盖德-穆勒奖': __cdnUrl('./assets/trophies_sm/gerd_muller.png?v=5.6'),
+    '欧足联年度最佳球员': __cdnUrl('./assets/trophies_sm/uefa_best_player.png?v=5.6'),
+    '非洲足球先生': __cdnUrl('./assets/trophies_sm/african_poty.png?v=5.6')
   },
 
   // 海报图在圆形小头像中的面部精准聚焦参数

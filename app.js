@@ -31,6 +31,57 @@
     return CDN_BASE ? `${CDN_BASE}/${String(relPath).replace(/^\.?\//, '')}` : relPath;
   }
 
+  // 国内移动网络 (4G/5G/微信/端内) 多 CDN 自动容灾：当 github.io 图片报错或超时卡住时，自动秒切 Gcore / Cloudflare 镜像节点
+  const BACKUP_ASSET_CDNS = [
+    'https://gcore.jsdelivr.net/gh/fangjiaju/dqd-mvp-2026@v5.6',
+    'https://testingcf.jsdelivr.net/gh/fangjiaju/dqd-mvp-2026@v5.6'
+  ];
+
+  function extractRelativeAssetPath(urlStr) {
+    if (!urlStr) return '';
+    const m = String(urlStr).match(/(?:^|\/)(assets\/[^?#]+)(\?[^#]*)?/);
+    return m ? m[1] + (m[2] || '') : '';
+  }
+
+  function failoverImgToNextCdn(imgEl) {
+    if (!imgEl || imgEl.tagName !== 'IMG') return;
+    const rel = imgEl.dataset.relAsset || extractRelativeAssetPath(imgEl.getAttribute('src') || imgEl.src);
+    if (!rel) return;
+    imgEl.dataset.relAsset = rel;
+    const step = Number(imgEl.dataset.cdnStep || '0');
+    if (step >= BACKUP_ASSET_CDNS.length) return;
+    imgEl.dataset.cdnStep = String(step + 1);
+    imgEl.src = `${BACKUP_ASSET_CDNS[step]}/${rel}`;
+  }
+
+  function installMultiCdnImageFailover() {
+    window.addEventListener(
+      'error',
+      (ev) => {
+        const target = ev && ev.target;
+        if (target && target.tagName === 'IMG') {
+          failoverImgToNextCdn(target);
+        }
+      },
+      true
+    );
+
+    // 针对国内 5G 访问 github.io 可能出现 TCP 假死不触发 onerror 的情况，启用主动超时巡检秒切镜像
+    if (/github\.io$/i.test(window.location.hostname || '')) {
+      const checkStalledImages = () => {
+        document.querySelectorAll('img').forEach((img) => {
+          if (img.closest('.hidden')) return;
+          if (!img.complete || img.naturalWidth === 0) {
+            failoverImgToNextCdn(img);
+          }
+        });
+      };
+      setTimeout(checkStalledImages, 3200);
+      setTimeout(checkStalledImages, 7000);
+    }
+  }
+  installMultiCdnImageFailover();
+
   function resolveApiUrl(apiPath) {
     const host = String(window.location.hostname || '');
     // 若当前直接通过实测隧道域名 (*.lhr.life / *.trycloudflare.com) 或本机/局域网访问，直接走同源接口零跨域延迟
@@ -456,17 +507,37 @@
     } catch (_) {}
   }
 
+  let lastServerVoteSig = '';
+
   function applyServerVotePayload(data) {
     if (!data || typeof data !== 'object') return;
-    if (data.votesById && typeof data.votesById === 'object') {
-      state.votesById = { ...state.votesById, ...data.votesById };
+    const nextVotes =
+      data.votesById && typeof data.votesById === 'object'
+        ? { ...state.votesById, ...data.votesById }
+        : state.votesById;
+    const nextParticipants =
+      typeof data.participantCount === 'number' ? data.participantCount : state.participantCount;
+    const nextStage =
+      typeof data.votingClosed === 'boolean' ? (data.votingClosed ? 'finale' : 'voting') : state.stage;
+    const nextVotedIds = Array.isArray(data.votedIds) ? data.votedIds : state.votedIds;
+    const nextReviewerNo = 'myReviewerNo' in data ? data.myReviewerNo : state.myReviewerNo;
+
+    const sig = JSON.stringify({
+      v: nextVotes,
+      p: nextParticipants,
+      s: nextStage,
+      vid: nextVotedIds,
+      r: nextReviewerNo,
+      cfg: data.dynamicConfig || null
+    });
+    if (sig === lastServerVoteSig) {
+      return;
     }
-    if (typeof data.participantCount === 'number') {
-      state.participantCount = data.participantCount;
-    }
-    if (typeof data.votingClosed === 'boolean') {
-      state.stage = data.votingClosed ? 'finale' : 'voting';
-    }
+    lastServerVoteSig = sig;
+
+    state.votesById = nextVotes;
+    state.participantCount = nextParticipants;
+    state.stage = nextStage;
     if (data.dynamicConfig && typeof data.dynamicConfig === 'object') {
       applyDynamicConfigPayload(data.dynamicConfig);
     }
@@ -716,6 +787,13 @@
     return candidate.photoUrl || '';
   }
 
+  function getPlayerHdPhotoUrl(candidate) {
+    if (DATA.playerHdPhotos && DATA.playerHdPhotos[candidate.id]) {
+      return DATA.playerHdPhotos[candidate.id];
+    }
+    return getPlayerPhotoUrl(candidate);
+  }
+
   function isPosterPhotoUrl(url) {
     if (!url) return false;
     return /\.(jpe?g|webp)(\?.*)?$/i.test(url);
@@ -732,9 +810,9 @@
           pos: '50% 26%',
           scale: 1.75
         };
-        return `<img src="${escapeHTML(cleanUrl)}" alt="${escapeHTML(candidate.name)}" class="pcard-real-img is-poster-art" style="object-position:${focus.pos};transform:scale(${focus.scale});transform-origin:${focus.pos};" loading="lazy" />`;
+        return `<img src="${escapeHTML(cleanUrl)}" alt="${escapeHTML(candidate.name)}" class="pcard-real-img is-poster-art" style="object-position:${focus.pos};transform:scale(${focus.scale});transform-origin:${focus.pos};" decoding="async" />`;
       }
-      return `<img src="${escapeHTML(photoUrl)}" alt="${escapeHTML(candidate.name)}" class="pcard-real-img ${isPoster ? 'is-poster-art' : ''}" loading="lazy" />`;
+      return `<img src="${escapeHTML(photoUrl)}" alt="${escapeHTML(candidate.name)}" class="pcard-real-img ${isPoster ? 'is-poster-art' : ''}" decoding="async" fetchpriority="high" />`;
     }
 
     const tone = getClubTone(candidate);
@@ -846,6 +924,9 @@
 
     document.getElementById('pageVote').classList.toggle('hidden', pageName !== 'vote');
     document.getElementById('pageRank').classList.toggle('hidden', pageName !== 'rank');
+    if (pageName === 'rank') {
+      renderLeaderboard();
+    }
 
     document.querySelectorAll('#pageNavTabs [data-page]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.page === pageName);
@@ -944,31 +1025,59 @@
 
     const isFinale = state.stage === 'finale';
     const gridEl = document.getElementById('candidateGrid');
+    const gridKey = filtered.map((c) => c.id).join(',');
 
+    function computeVoteBtnMeta(c) {
+      const inCart = state.selectedCart.includes(c.id);
+      const alreadyVoted = state.votedIds.includes(c.id);
+      let btnCls = 'dp-vote-btn';
+      let btnTxt = '+ 选TA';
+      if (isFinale) {
+        btnCls += ' closed';
+        btnTxt = '已截止';
+      } else if (alreadyVoted) {
+        btnCls += ' voted';
+        btnTxt = '✓ 已投';
+      } else if (hasVotedOnce()) {
+        btnCls += ' closed';
+        btnTxt = '+ 选TA';
+      } else if (inCart) {
+        btnCls += ' picked';
+        btnTxt = '✓ 已选';
+      }
+      return { inCart, alreadyVoted, btnCls, btnTxt };
+    }
+
+    // 若当前网格卡片结构已渲染，仅就地更新票数与按钮状态，绝不重建 DOM 或打断正在加载的 <img>！
+    if (gridEl.dataset.gridKey === gridKey && gridEl.children.length === filtered.length) {
+      filtered.forEach((c) => {
+        const cardEl = gridEl.querySelector(`[data-card-id="${c.id}"]`);
+        if (!cardEl) return;
+        const { inCart, alreadyVoted, btnCls, btnTxt } = computeVoteBtnMeta(c);
+        cardEl.classList.toggle('is-picked', inCart);
+        cardEl.classList.toggle('is-voted-today', alreadyVoted);
+        const numEl = cardEl.querySelector('.dp-vote-num');
+        const nextNumStr = formatNumber(c.metrics.votes);
+        if (numEl && numEl.textContent !== nextNumStr) {
+          numEl.textContent = nextNumStr;
+        }
+        const btnEl = cardEl.querySelector('[data-vote-btn]');
+        if (btnEl) {
+          if (btnEl.className !== btnCls) btnEl.className = btnCls;
+          if (btnEl.textContent !== btnTxt) btnEl.textContent = btnTxt;
+        }
+      });
+      return;
+    }
+
+    gridEl.dataset.gridKey = gridKey;
     gridEl.innerHTML = filtered
       .map((c) => {
-        const inCart = state.selectedCart.includes(c.id);
-        const alreadyVoted = state.votedIds.includes(c.id);
+        const { inCart, alreadyVoted, btnCls, btnTxt } = computeVoteBtnMeta(c);
         const tone = getClubTone(c);
         const photoUrl = getPlayerPhotoUrl(c);
         const hasPoster = isPosterPhotoUrl(photoUrl);
         const isLongName = c.name.length >= 7;
-
-        let btnCls = 'dp-vote-btn';
-        let btnTxt = '+ 选TA';
-        if (isFinale) {
-          btnCls += ' closed';
-          btnTxt = '已截止';
-        } else if (alreadyVoted) {
-          btnCls += ' voted';
-          btnTxt = '✓ 已投';
-        } else if (hasVotedOnce()) {
-          btnCls += ' closed';
-          btnTxt = '+ 选TA';
-        } else if (inCart) {
-          btnCls += ' picked';
-          btnTxt = '✓ 已选';
-        }
 
         return `
           <article
@@ -1326,6 +1435,14 @@
 
     legendEl.classList.toggle('hidden', state.leaderboardTab !== 'overall');
 
+    const lbSig = `${state.leaderboardTab}|${state.stage}|${state.votedIds.join(',')}|${sorted
+      .map((i) => `${i.id}:${i.metrics.votes}:${i.activeDisplayScore.toFixed(3)}`)
+      .join('|')}`;
+    if (podiumEl.dataset.lbSig === lbSig) {
+      return;
+    }
+    podiumEl.dataset.lbSig = lbSig;
+
     const podiumOrder = [
       { item: sorted[1], place: 2, badge: 'NO.2' },
       { item: sorted[0], place: 1, badge: state.stage === 'finale' && state.leaderboardTab === 'overall' ? '👑 MVP' : 'NO.1' },
@@ -1464,7 +1581,9 @@
     renderHeaderAndBadges();
     renderCandidateGrid();
     renderDanmaku();
-    renderLeaderboard();
+    if (state.activePage === 'rank') {
+      renderLeaderboard();
+    }
     renderFloatingDock();
     switchPage(state.activePage, false);
   }
@@ -1782,7 +1901,7 @@
       DATA.candidates.find((item) => item.id === candidateId);
     if (!c) return;
 
-    const photoUrl = getPlayerPhotoUrl(c);
+    const photoUrl = getPlayerHdPhotoUrl(c);
     openModal(
       `<img id="playerCardHdImg" class="pcard-hd-pure-img" src="${escapeHTML(photoUrl)}" alt="${escapeHTML(c.name)}" />`,
       { pureImage: true }
@@ -2658,7 +2777,8 @@
     const getPlaylist = () => sessionPlaylist;
 
     const audio = new Audio();
-    audio.preload = 'auto';
+    // 严禁首屏 preload='auto' 抢占 3.8MB 音频带宽导致国内 5G 图片加载阻塞；等首屏图片加载完成或用户首次触屏后再加载音频
+    audio.preload = 'none';
     audio.loop = false;
     audio.setAttribute('playsinline', 'true');
     audio.setAttribute('webkit-playsinline', 'true');
@@ -2803,8 +2923,19 @@
 
     syncBgmBtnUI();
     if (getPlaylist().length) {
-      loadTrack(0);
-      playCurrentTrack();
+      const startBgmAfterImages = () => {
+        setTimeout(() => {
+          if (!userMuted && !isPlaying) {
+            loadTrack(0);
+            playCurrentTrack();
+          }
+        }, 500);
+      };
+      if (document.readyState === 'complete') {
+        startBgmAfterImages();
+      } else {
+        window.addEventListener('load', startBgmAfterImages, { once: true });
+      }
     }
   }
 
