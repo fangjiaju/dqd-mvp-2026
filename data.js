@@ -27,18 +27,31 @@ window.MVP_DATA = {
     upamecano: __cdnUrl('./assets/players_sm/upamecano.jpg?v=5.6')
   },
 
-  // 🖼️ 点击球星卡弹窗查看与长按保存专用的 819×1024 原版超清大图（按需点开才加载，不占首屏带宽）
+  // 🖼️ 点击球星卡弹窗查看与长按保存专用的 819×1024 超清大图（直走 Cloudflare CDN + 闲时静默预热，点开 0ms 秒出）
   playerHdPhotos: {
-    yamal: __cdnUrl('./assets/players/yamal.jpg?v=4.0'),
-    kane: __cdnUrl('./assets/players/kane.jpg?v=4.0'),
-    rodri: __cdnUrl('./assets/players/rodri.jpg?v=4.0'),
-    messi: __cdnUrl('./assets/players/messi.jpg?v=4.0'),
-    haaland: __cdnUrl('./assets/players/haaland.jpg?v=4.0'),
-    bellingham: __cdnUrl('./assets/players/bellingham.jpg?v=4.0'),
-    dembele: __cdnUrl('./assets/players/dembele.jpg?v=4.0'),
-    olise: __cdnUrl('./assets/players/olise.jpg?v=4.0'),
-    rice: __cdnUrl('./assets/players/rice.jpg?v=4.0'),
-    upamecano: __cdnUrl('./assets/players/upamecano.jpg?v=4.0')
+    yamal: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/hd/yamal.jpg',
+    kane: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/hd/kane.jpg',
+    rodri: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/hd/rodri.jpg',
+    messi: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/hd/messi.jpg',
+    haaland: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/hd/haaland.jpg',
+    bellingham: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/hd/bellingham.jpg',
+    dembele: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/hd/dembele.jpg',
+    olise: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/hd/olise.jpg',
+    rice: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/hd/rice.jpg',
+    upamecano: 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/hd/upamecano.jpg'
+  },
+
+  playerHdFallbackPhotos: {
+    yamal: __cdnUrl('./assets/players_hd/yamal.jpg?v=6.1'),
+    kane: __cdnUrl('./assets/players_hd/kane.jpg?v=6.1'),
+    rodri: __cdnUrl('./assets/players_hd/rodri.jpg?v=6.1'),
+    messi: __cdnUrl('./assets/players_hd/messi.jpg?v=6.1'),
+    haaland: __cdnUrl('./assets/players_hd/haaland.jpg?v=6.1'),
+    bellingham: __cdnUrl('./assets/players_hd/bellingham.jpg?v=6.1'),
+    dembele: __cdnUrl('./assets/players_hd/dembele.jpg?v=6.1'),
+    olise: __cdnUrl('./assets/players_hd/olise.jpg?v=6.1'),
+    rice: __cdnUrl('./assets/players_hd/rice.jpg?v=6.1'),
+    upamecano: __cdnUrl('./assets/players_hd/upamecano.jpg?v=6.1')
   },
 
   // 圆形小头像无Logo轻量图（220×275 @3x，单张仅 ~22KB，专供排行榜圆形面部特写裁切）
@@ -55,37 +68,239 @@ window.MVP_DATA = {
     upamecano: __cdnUrl('./assets/players_orig_sm/upamecano.jpg?v=5.6')
   },
 
+  // 🛡️ 懂球帝官方接口提取的俱乐部与国家队高清队徽映射（随首屏单流图包并发下发，0 额外请求直出）
+  teamLogos: {
+      "巴塞罗那": {
+          "name": "巴塞罗那",
+          "slug": "barcelona",
+          "dqdTeamId": "50001756",
+          "kind": "club",
+          "fastKey": "team:barcelona",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/barcelona.png",
+          "localUrl": "./assets/teams/barcelona.png?v=6.1"
+      },
+      "巴萨": {
+          "aliasOf": "巴塞罗那"
+      },
+      "FC Barcelona": {
+          "aliasOf": "巴塞罗那"
+      },
+      "Barcelona": {
+          "aliasOf": "巴塞罗那"
+      },
+      "拜仁慕尼黑": {
+          "name": "拜仁慕尼黑",
+          "slug": "bayern",
+          "dqdTeamId": "50000804",
+          "kind": "club",
+          "fastKey": "team:bayern",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/bayern.png",
+          "localUrl": "./assets/teams/bayern.png?v=6.1"
+      },
+      "拜仁": {
+          "aliasOf": "拜仁慕尼黑"
+      },
+      "FC Bayern Munich": {
+          "aliasOf": "拜仁慕尼黑"
+      },
+      "曼城": {
+          "name": "曼城",
+          "slug": "mancity",
+          "dqdTeamId": "50000529",
+          "kind": "club",
+          "fastKey": "team:mancity",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/mancity.png",
+          "localUrl": "./assets/teams/mancity.png?v=6.1"
+      },
+      "曼彻斯特城": {
+          "aliasOf": "曼城"
+      },
+      "Manchester City": {
+          "aliasOf": "曼城"
+      },
+      "迈阿密国际": {
+          "name": "迈阿密国际",
+          "slug": "intermiami",
+          "dqdTeamId": "50079983",
+          "kind": "club",
+          "fastKey": "team:intermiami",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/intermiami.png",
+          "localUrl": "./assets/teams/intermiami.png?v=6.1"
+      },
+      "迈阿密": {
+          "aliasOf": "迈阿密国际"
+      },
+      "Inter Miami CF": {
+          "aliasOf": "迈阿密国际"
+      },
+      "皇家马德里": {
+          "name": "皇家马德里",
+          "slug": "realmadrid",
+          "dqdTeamId": "50001755",
+          "kind": "club",
+          "fastKey": "team:realmadrid",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/realmadrid.png",
+          "localUrl": "./assets/teams/realmadrid.png?v=6.1"
+      },
+      "皇马": {
+          "aliasOf": "皇家马德里"
+      },
+      "Real Madrid": {
+          "aliasOf": "皇家马德里"
+      },
+      "巴黎圣日耳曼": {
+          "name": "巴黎圣日耳曼",
+          "slug": "psg",
+          "dqdTeamId": "50000731",
+          "kind": "club",
+          "fastKey": "team:psg",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/psg.png",
+          "localUrl": "./assets/teams/psg.png?v=6.1"
+      },
+      "大巴黎": {
+          "aliasOf": "巴黎圣日耳曼"
+      },
+      "巴黎": {
+          "aliasOf": "巴黎圣日耳曼"
+      },
+      "Paris Saint Germain": {
+          "aliasOf": "巴黎圣日耳曼"
+      },
+      "阿森纳": {
+          "name": "阿森纳",
+          "slug": "arsenal",
+          "dqdTeamId": "50000513",
+          "kind": "club",
+          "fastKey": "team:arsenal",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/arsenal.png",
+          "localUrl": "./assets/teams/arsenal.png?v=6.1"
+      },
+      "Arsenal": {
+          "aliasOf": "阿森纳"
+      },
+      "西班牙": {
+          "name": "西班牙",
+          "slug": "spain",
+          "dqdTeamId": "50001869",
+          "kind": "nation",
+          "fastKey": "team:spain",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/spain.png",
+          "localUrl": "./assets/teams/spain.png?v=6.1"
+      },
+      "西班牙队": {
+          "aliasOf": "西班牙"
+      },
+      "西班牙国家队": {
+          "aliasOf": "西班牙"
+      },
+      "Spain": {
+          "aliasOf": "西班牙"
+      },
+      "英格兰": {
+          "name": "英格兰",
+          "slug": "england",
+          "dqdTeamId": "50000627",
+          "kind": "nation",
+          "fastKey": "team:england",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/england.png",
+          "localUrl": "./assets/teams/england.png?v=6.1"
+      },
+      "英格兰队": {
+          "aliasOf": "英格兰"
+      },
+      "英格兰国家队": {
+          "aliasOf": "英格兰"
+      },
+      "England": {
+          "aliasOf": "英格兰"
+      },
+      "阿根廷": {
+          "name": "阿根廷",
+          "slug": "argentina",
+          "dqdTeamId": "50000067",
+          "kind": "nation",
+          "fastKey": "team:argentina",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/argentina.png",
+          "localUrl": "./assets/teams/argentina.png?v=6.1"
+      },
+      "阿根廷队": {
+          "aliasOf": "阿根廷"
+      },
+      "阿根廷国家队": {
+          "aliasOf": "阿根廷"
+      },
+      "Argentina": {
+          "aliasOf": "阿根廷"
+      },
+      "挪威": {
+          "name": "挪威",
+          "slug": "norway",
+          "dqdTeamId": "50001389",
+          "kind": "nation",
+          "fastKey": "team:norway",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/norway.png",
+          "localUrl": "./assets/teams/norway.png?v=6.1"
+      },
+      "挪威队": {
+          "aliasOf": "挪威"
+      },
+      "挪威国家队": {
+          "aliasOf": "挪威"
+      },
+      "Norway": {
+          "aliasOf": "挪威"
+      },
+      "法国": {
+          "name": "法国",
+          "slug": "france",
+          "dqdTeamId": "50000789",
+          "kind": "nation",
+          "fastKey": "team:france",
+          "cdnUrl": "https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/teams/france.png",
+          "localUrl": "./assets/teams/france.png?v=6.1"
+      },
+      "法国队": {
+          "aliasOf": "法国"
+      },
+      "法国国家队": {
+          "aliasOf": "法国"
+      },
+      "France": {
+          "aliasOf": "法国"
+      }
+  },
+
   // 🏆 荣誉奖杯透明轻量高清图映射表（96×96 @3.5x，单张仅 ~6KB，点开弹窗秒出）
   trophyIcons: {
-    '世界杯冠军': __cdnUrl('./assets/trophies_sm/world_cup.png?v=5.6'),
-    '德甲冠军': __cdnUrl('./assets/trophies_sm/bundesliga.png?v=5.6'),
-    '德国杯冠军': __cdnUrl('./assets/trophies_sm/dfb_pokal.png?v=5.6'),
-    '德国超级杯冠军': __cdnUrl('./assets/trophies_sm/dfl_supercup.png?v=5.6'),
-    '英超冠军': __cdnUrl('./assets/trophies_sm/epl.png?v=5.6'),
-    '社区盾杯冠军': __cdnUrl('./assets/trophies_sm/community_shield.png?v=5.6'),
-    '英格兰足总杯冠军': __cdnUrl('./assets/trophies_sm/fa_cup.png?v=5.6'),
-    '英联杯冠军': __cdnUrl('./assets/trophies_sm/efl_cup.png?v=5.6'),
-    '西甲冠军': __cdnUrl('./assets/trophies_sm/laliga.png?v=5.6'),
-    '国王杯冠军': __cdnUrl('./assets/trophies_sm/copa_del_rey.png?v=5.6'),
-    '西班牙超级杯冠军': __cdnUrl('./assets/trophies_sm/esp_supercup.png?v=5.6'),
-    '法甲冠军': __cdnUrl('./assets/trophies_sm/ligue1.png?v=5.6'),
-    '法国超级杯冠军（1月）': __cdnUrl('./assets/trophies_sm/fra_supercup.png?v=5.6'),
-    '法国超级杯冠军': __cdnUrl('./assets/trophies_sm/fra_supercup.png?v=5.6'),
-    '意甲冠军': __cdnUrl('./assets/trophies_sm/serie_a.png?v=5.6'),
-    '意大利杯冠军': __cdnUrl('./assets/trophies_sm/coppa_italia.png?v=5.6'),
-    '意大利超级杯冠军': __cdnUrl('./assets/trophies_sm/ita_supercup.png?v=5.6'),
-    '欧冠冠军': __cdnUrl('./assets/trophies_sm/ucl.png?v=5.6'),
-    '欧联冠军': __cdnUrl('./assets/trophies_sm/uel.png?v=5.6'),
-    '欧协联冠军': __cdnUrl('./assets/trophies_sm/uecl.png?v=5.6'),
-    '欧洲超级杯冠军': __cdnUrl('./assets/trophies_sm/uefa_supercup.png?v=5.6'),
-    '欧国联冠军': __cdnUrl('./assets/trophies_sm/nations_league.png?v=5.6'),
-    '世俱杯冠军': __cdnUrl('./assets/trophies_sm/club_world_cup.png?v=5.6'),
-    '2026年金球奖': __cdnUrl('./assets/trophies_sm/ballon_dor.png?v=5.6'),
-    '金球奖': __cdnUrl('./assets/trophies_sm/ballon_dor.png?v=5.6'),
-    '盖德-穆勒奖（年度最佳前锋）': __cdnUrl('./assets/trophies_sm/gerd_muller.png?v=5.6'),
-    '盖德-穆勒奖': __cdnUrl('./assets/trophies_sm/gerd_muller.png?v=5.6'),
-    '欧足联年度最佳球员': __cdnUrl('./assets/trophies_sm/uefa_best_player.png?v=5.6'),
-    '非洲足球先生': __cdnUrl('./assets/trophies_sm/african_poty.png?v=5.6')
+    '世界杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/world_cup.png',
+    '德甲冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/bundesliga.png',
+    '德国杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/dfb_pokal.png',
+    '德国超级杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/dfl_supercup.png',
+    '英超冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/epl.png',
+    '社区盾杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/community_shield.png',
+    '英格兰足总杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/fa_cup.png',
+    '英联杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/efl_cup.png',
+    '西甲冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/laliga.png',
+    '国王杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/copa_del_rey.png',
+    '西班牙超级杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/esp_supercup.png',
+    '法甲冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/ligue1.png',
+    '法国超级杯冠军（1月）': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/fra_supercup.png',
+    '法国超级杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/fra_supercup.png',
+    '意甲冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/serie_a.png',
+    '意大利杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/coppa_italia.png',
+    '意大利超级杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/ita_supercup.png',
+    '欧冠冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/ucl.png',
+    '欧联冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/uel.png',
+    '欧协联冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/uecl.png',
+    '欧洲超级杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/uefa_supercup.png',
+    '欧国联冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/nations_league.png',
+    '世俱杯冠军': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/club_world_cup.png',
+    '2026年金球奖': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/ballon_dor.png',
+    '金球奖': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/ballon_dor.png',
+    '盖德-穆勒奖（年度最佳前锋）': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/gerd_muller.png',
+    '盖德-穆勒奖': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/gerd_muller.png',
+    '欧足联年度最佳球员': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/uefa_best_player.png',
+    '非洲足球先生': 'https://hhbhszxclkmdzsgbjkma.supabase.co/storage/v1/object/public/mvp-assets/v6/trophies/african_poty.png'
   },
 
   // 海报图在圆形小头像中的面部精准聚焦参数

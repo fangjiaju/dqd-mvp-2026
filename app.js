@@ -147,8 +147,8 @@
       return;
     }
     const isLocalHost = /^(localhost|127\.0\.0\.1|10\.|192\.168\.)/.test(window.location.hostname || '');
-    const primary = isLocalHost ? './assets/first-screen-imgs.js?v=6.0' : `${SUPA_CDN_PACK_BASE}/first-screen-imgs.js`;
-    const fallback = './assets/first-screen-imgs.js?v=6.0';
+    const primary = isLocalHost ? './assets/first-screen-imgs.js?v=6.1' : `${SUPA_CDN_PACK_BASE}/first-screen-imgs-v61.js`;
+    const fallback = './assets/first-screen-imgs.js?v=6.1';
     loadScriptWithFallback(primary, fallback, () => {
       fastPackFailed = true;
       document.querySelectorAll('img[data-fallback-src]').forEach((img) => {
@@ -991,6 +991,151 @@
     return getPlayerRawPhotoUrl(candidate);
   }
 
+  function getPlayerHdFallbackPhotoUrl(candidate) {
+    if (DATA.playerHdFallbackPhotos && DATA.playerHdFallbackPhotos[candidate.id]) {
+      return DATA.playerHdFallbackPhotos[candidate.id];
+    }
+    return getPlayerRawPhotoUrl(candidate);
+  }
+
+  // 球星卡超清大图 (819×1024) 内存解码缓存池：点击瞬间 0ms 弹出已就绪大图（未就绪时 0ms 先显内存卡面并无缝升级超清）
+  const hdCardReadyMap = new Map();
+  const hdCardPromiseMap = new Map();
+
+  function preloadPlayerHdCard(candidateId) {
+    if (!candidateId) return Promise.resolve('');
+    if (hdCardReadyMap.has(candidateId)) {
+      return Promise.resolve(hdCardReadyMap.get(candidateId));
+    }
+    if (hdCardPromiseMap.has(candidateId)) {
+      return hdCardPromiseMap.get(candidateId);
+    }
+    const cand = DATA.candidates.find((item) => item.id === candidateId);
+    if (!cand) return Promise.resolve('');
+
+    const isLocalHost = /^(localhost|127\.0\.0\.1|10\.|192\.168\.)/.test(window.location.hostname || '');
+    const primaryUrl = isLocalHost ? getPlayerHdFallbackPhotoUrl(cand) : getPlayerHdPhotoUrl(cand);
+    const backupUrl = getPlayerHdFallbackPhotoUrl(cand);
+    const tryUrls = primaryUrl === backupUrl ? [primaryUrl] : [primaryUrl, backupUrl];
+
+    const loadOne = (url) =>
+      new Promise((resolve, reject) => {
+        if (!url) {
+          reject(new Error('empty'));
+          return;
+        }
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          if (typeof img.decode === 'function') {
+            img.decode().catch(() => {}).finally(() => resolve(url));
+          } else {
+            resolve(url);
+          }
+        };
+        img.onerror = () => reject(new Error('load_err'));
+        img.src = url;
+      });
+
+    const p = (async () => {
+      for (const u of tryUrls) {
+        try {
+          const okUrl = await loadOne(u);
+          if (okUrl) {
+            hdCardReadyMap.set(candidateId, okUrl);
+            return okUrl;
+          }
+        } catch (_) {}
+      }
+      return '';
+    })().finally(() => {
+      hdCardPromiseMap.delete(candidateId);
+    });
+
+    hdCardPromiseMap.set(candidateId, p);
+    return p;
+  }
+
+  function scheduleIdleHdCardsPrewarm() {
+    let started = false;
+    const runQueue = async () => {
+      if (started) return;
+      started = true;
+      const ids = DATA.candidates.map((c) => c.id);
+      for (let i = 0; i < ids.length; i += 2) {
+        if (document.hidden) {
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+        await Promise.all(ids.slice(i, i + 2).map((id) => preloadPlayerHdCard(id)));
+      }
+    };
+    window.addEventListener(
+      'mvp:fast-imgs',
+      () => {
+        setTimeout(runQueue, 1600);
+      },
+      { once: true }
+    );
+    setTimeout(runQueue, 3600);
+  }
+
+  // 懂球帝官方接口提取的俱乐部与国家队队徽解析渲染器
+  function resolveTeamLogoEntry(rawName) {
+    const key = String(rawName || '').trim();
+    if (!key || !DATA.teamLogos) return null;
+    const hit = DATA.teamLogos[key];
+    if (!hit) return null;
+    if (hit.aliasOf && DATA.teamLogos[hit.aliasOf]) {
+      return DATA.teamLogos[hit.aliasOf];
+    }
+    return hit.fastKey || hit.cdnUrl || hit.src ? hit : null;
+  }
+
+  function getTeamLogoBestSrc(entry) {
+    if (!entry) return '';
+    if (entry.fastKey && window.__MVP_FAST_IMGS && window.__MVP_FAST_IMGS[entry.fastKey]) {
+      return window.__MVP_FAST_IMGS[entry.fastKey];
+    }
+    if (entry.src) return entry.src;
+    const isLocalHost = /^(localhost|127\.0\.0\.1|10\.|192\.168\.)/.test(window.location.hostname || '');
+    return (isLocalHost && entry.localUrl) || entry.cdnUrl || entry.localUrl || '';
+  }
+
+  function renderTeamLogosHTML(labelText, variant = 'sm') {
+    const raw = String(labelText || '').trim();
+    if (!raw) return '';
+    const isLocalHost = /^(localhost|127\.0\.0\.1|10\.|192\.168\.)/.test(window.location.hostname || '');
+    const groups = raw
+      .split(/\s*\/\s*/)
+      .map((g) => g.trim())
+      .filter(Boolean);
+
+    const groupHTML = groups
+      .map((grp) => {
+        const names = grp
+          .split(/\s*[、,，]\s*/)
+          .map((n) => n.trim())
+          .filter(Boolean);
+        return names
+          .map((nm) => {
+            const entry = resolveTeamLogoEntry(nm);
+            if (!entry) return `<span>${escapeHTML(nm)}</span>`;
+            const kindCls = entry.kind === 'nation' ? 'is-nation' : 'is-club';
+            const fastSrc =
+              (entry.fastKey && window.__MVP_FAST_IMGS && window.__MVP_FAST_IMGS[entry.fastKey]) || entry.src || '';
+            const fallbackUrl = (isLocalHost && entry.localUrl) || entry.cdnUrl || entry.localUrl || '';
+            const activeSrc = fastSrc || (fastPackFailed ? fallbackUrl : TRANSPARENT_1PX);
+            const fastAttr = entry.fastKey ? ` data-fast-key="${escapeHTML(entry.fastKey)}"` : '';
+            const fbAttr = fallbackUrl ? ` data-fallback-src="${escapeHTML(fallbackUrl)}"` : '';
+            return `<img src="${escapeHTML(activeSrc)}"${fastAttr}${fbAttr} alt="${escapeHTML(entry.name)}" title="${escapeHTML(entry.name)}" class="dp-team-crest ${kindCls}" decoding="async" />`;
+          })
+          .join('');
+      })
+      .join('<span class="dp-team-sep" aria-hidden="true">/</span>');
+
+    return `<span class="dp-team-badges is-${escapeHTML(variant)}">${groupHTML}</span>`;
+  }
+
   function isPosterPhotoUrl(url) {
     if (!url) return false;
     if (String(url).startsWith('data:image/')) return true;
@@ -1294,7 +1439,7 @@
                   ? ''
                   : `<div class="dp-pcard-club-pill">
                       <i class="dp-club-dot"></i>
-                      <span>${getPosShortCn(c.position)} · ${escapeHTML(c.club)}</span>
+                      <span>${getPosShortCn(c.position)} ·</span>${renderTeamLogosHTML(c.club, 'sm')}
                     </div>
                     <span class="dp-pcard-num-bg din-num">${c.number}</span>`
               }
@@ -1308,7 +1453,7 @@
                 <div class="dp-pcard-name-line">
                   <h3 class="dp-pcard-name ${isLongName ? 'is-long-name' : ''}">${escapeHTML(c.name)}</h3>
                 </div>
-                ${hasPoster ? `<span class="dp-pcard-subclub">${getPosShortCn(c.position)} · ${escapeHTML(c.club)}</span>` : ''}
+                ${hasPoster ? `<span class="dp-pcard-subclub"><span>${getPosShortCn(c.position)} ·</span>${renderTeamLogosHTML(c.club, 'sm')}</span>` : ''}
               </div>
               <div class="dp-pcard-stat">${escapeHTML(getCleanPrimaryStat(c))}</div>
               <div class="dp-pcard-scores">
@@ -1613,9 +1758,8 @@
 
     return `
       <div class="dp-hm-scope-meta">
-        <span class="dp-hm-team-pill ${isNt ? 'nt' : 'club'}">
-          <i class="dp-hm-dot ${isNt ? 'nt' : 'club'}"></i>
-          <span>${escapeHTML(teamName)}</span>
+        <span class="dp-hm-team-pill ${isNt ? 'nt' : 'club'}" aria-label="${escapeHTML(teamName)}">
+          ${renderTeamLogosHTML(teamName, 'pill')}
         </span>
         <span class="dp-hm-period">${periodLabel}</span>
       </div>
@@ -1698,7 +1842,7 @@
                     <div class="dp-st-who">
                       <span class="dp-st-name">${escapeHTML(item.name)}</span>
                       ${isVoted ? '<em class="dp-voted-mini">✓已投</em>' : ''}
-                      <span class="dp-st-club">${escapeHTML(item.club)}</span>
+                      <span class="dp-st-club">${renderTeamLogosHTML(item.club, 'sm')}</span>
                       ${renderDeltaHTML(item)}
                     </div>
                     <div class="dp-st-pts-wrap">
@@ -2056,7 +2200,7 @@
             <span>${escapeHTML(c.name)}</span>
             <span class="dp-hm-num din-num">#${c.number}</span>
           </div>
-          <div class="dp-hm-sub">${getPosShortCn(c.position)} · ${escapeHTML(ah.teamLabel)}</div>
+          <div class="dp-hm-sub"><span>${getPosShortCn(c.position)} ·</span>${renderTeamLogosHTML(ah.teamLabel, 'md')}</div>
         </div>
       </div>
 
@@ -2115,11 +2259,22 @@
       DATA.candidates.find((item) => item.id === candidateId);
     if (!c) return;
 
-    const photoUrl = getPlayerHdPhotoUrl(c);
+    const readyHdUrl = hdCardReadyMap.get(c.id);
+    const instantSrc = readyHdUrl || getPlayerPhotoUrl(c) || getPlayerHdPhotoUrl(c);
     openModal(
-      `<img id="playerCardHdImg" class="pcard-hd-pure-img" src="${escapeHTML(photoUrl)}" alt="${escapeHTML(c.name)}" />`,
+      `<img id="playerCardHdImg" class="pcard-hd-pure-img" data-preview-id="${escapeHTML(c.id)}" src="${escapeHTML(instantSrc)}" alt="${escapeHTML(c.name)}" />`,
       { pureImage: true }
     );
+
+    if (!readyHdUrl) {
+      preloadPlayerHdCard(c.id).then((loadedHdUrl) => {
+        if (!loadedHdUrl) return;
+        const imgEl = document.getElementById('playerCardHdImg');
+        if (imgEl && imgEl.dataset.previewId === c.id && imgEl.src !== loadedHdUrl) {
+          imgEl.src = loadedHdUrl;
+        }
+      });
+    }
   }
 
   function openRulesModal() {
@@ -2399,10 +2554,55 @@
     const tenCandidates = DATA.candidates.map((raw) => enrichedMap[raw.id] || raw);
     const targetPlayers = mode === 'invite' ? tenCandidates : allPicked;
 
-    const [brandImg, ...playerImgs] = await Promise.all([
-      loadPosterImage(resolveAssetUrl('./assets/brand/dqd-logo-white.png')),
-      ...targetPlayers.map((p) => loadPosterImage(getPlayerPhotoUrl(p)))
+    const clubCrestSrcFor = (p) => {
+      const entry = resolveTeamLogoEntry(p.club);
+      return getTeamLogoBestSrc(entry);
+    };
+    const brandSrc =
+      (window.__MVP_FAST_IMGS && window.__MVP_FAST_IMGS.logo_white) ||
+      resolveAssetUrl('./assets/brand/dqd-logo-white.png');
+    const [brandImg, ...loadedAssets] = await Promise.all([
+      loadPosterImage(brandSrc),
+      ...targetPlayers.map((p) => loadPosterImage(getPlayerPhotoUrl(p))),
+      ...targetPlayers.map((p) => loadPosterImage(clubCrestSrcFor(p)))
     ]);
+    const playerImgs = loadedAssets.slice(0, targetPlayers.length);
+    const clubImgs = loadedAssets.slice(targetPlayers.length);
+
+    function drawPosAndClubCrest(ctx2d, posText, clubImg, fallbackClub, suffixText, centerX, baselineY, fontSize, iconH) {
+      ctx2d.save();
+      ctx2d.fillStyle = '#929CAD';
+      ctx2d.font = `${fontSize >= 18 ? 500 : 400} ${fontSize}px "PingFang SC", sans-serif`;
+      const prefix = `${posText} · `;
+      const suffix = suffixText || '';
+      const prefixW = ctx2d.measureText(prefix).width;
+      const suffixW = suffix ? ctx2d.measureText(suffix).width : 0;
+      let badgeW = 0;
+      if (clubImg && clubImg.naturalWidth && clubImg.naturalHeight) {
+        badgeW = iconH * (clubImg.naturalWidth / clubImg.naturalHeight);
+      } else if (clubImg) {
+        badgeW = iconH;
+      } else {
+        badgeW = ctx2d.measureText(fallbackClub || '').width;
+      }
+      const gapAfterBadge = suffix ? 4 : 0;
+      const totalW = prefixW + badgeW + gapAfterBadge + suffixW;
+      let curX = centerX - totalW / 2;
+      ctx2d.textAlign = 'left';
+      ctx2d.fillText(prefix, curX, baselineY);
+      curX += prefixW;
+      if (clubImg) {
+        const iconY = baselineY - iconH * 0.80;
+        ctx2d.drawImage(clubImg, curX, iconY, badgeW, iconH);
+      } else if (fallbackClub) {
+        ctx2d.fillText(fallbackClub, curX, baselineY);
+      }
+      curX += badgeW + gapAfterBadge;
+      if (suffix) {
+        ctx2d.fillText(suffix, curX, baselineY);
+      }
+      ctx2d.restore();
+    }
     // 防止用户快速关闭弹窗后空绘
     if (!canvas.isConnected) return;
 
@@ -2541,7 +2741,17 @@
 
       ctx.fillStyle = '#929CAD';
       ctx.font = '500 19px "PingFang SC", sans-serif';
-      ctx.fillText(`${getPosShortCn(primary.position)} · ${primary.club}（2026全周期${primary.seasonStats.apps}场）`, W / 2, 532);
+      drawPosAndClubCrest(
+        ctx,
+        getPosShortCn(primary.position),
+        clubImgs[0],
+        primary.club,
+        `（2026全周期${primary.seasonStats.apps}场）`,
+        W / 2,
+        532,
+        19,
+        21
+      );
 
       ctx.fillStyle = 'rgba(226, 178, 122, 0.14)';
       roundRectFill(ctx, 96, 554, W - 192, 42, 10);
@@ -2613,7 +2823,7 @@
 
         ctx.fillStyle = '#929CAD';
         ctx.font = '400 15px "PingFang SC", sans-serif';
-        ctx.fillText(`${getPosShortCn(p.position)} · ${p.club}`, centerX, cardY + 340, cardW - 20);
+        drawPosAndClubCrest(ctx, getPosShortCn(p.position), clubImgs[idx], p.club, '', centerX, cardY + 340, 15, 17);
 
         ctx.fillStyle = '#30B544';
         ctx.font = '700 23px "D-DIN Exp", sans-serif';
@@ -2672,7 +2882,7 @@
 
         ctx.fillStyle = '#929CAD';
         ctx.font = '400 14px "PingFang SC", sans-serif';
-        ctx.fillText(`${getPosShortCn(p.position)} · ${p.club}`, centerX, cardY + 298, cardW - 16);
+        drawPosAndClubCrest(ctx, getPosShortCn(p.position), clubImgs[idx], p.club, '', centerX, cardY + 298, 14, 16);
 
         ctx.fillStyle = '#30B544';
         ctx.font = '700 22px "D-DIN Exp", sans-serif';
@@ -2914,7 +3124,17 @@
       renderCandidateGrid();
     });
 
-    document.getElementById('candidateGrid').addEventListener('click', (e) => {
+    const candGridEl = document.getElementById('candidateGrid');
+    const prewarmCardOnTouch = (e) => {
+      const cardEl = e.target && e.target.closest && e.target.closest('[data-card-id]');
+      if (cardEl && cardEl.dataset.cardId) {
+        preloadPlayerHdCard(cardEl.dataset.cardId);
+      }
+    };
+    candGridEl.addEventListener('pointerdown', prewarmCardOnTouch, { passive: true });
+    candGridEl.addEventListener('touchstart', prewarmCardOnTouch, { passive: true });
+
+    candGridEl.addEventListener('click', (e) => {
       const voteBtn = e.target.closest('[data-vote-btn]');
       if (voteBtn) {
         togglePickCandidate(voteBtn.dataset.voteBtn);
@@ -3231,6 +3451,7 @@
 
   bindEvents();
   initBgmPlayer();
+  scheduleIdleHdCardsPrewarm();
   initDqdClientAuth();
   persistState();
   renderAll();
